@@ -1,0 +1,140 @@
+{
+  "redes_telecom": {
+    "nombre": "Laboratorio de Redes y Telecomunicaciones",
+    "descripcion": "Préstamo de equipos activos, cableado y diagnóstico de red (DETRI - TI).",
+    "prefijo_invalido": "RTR",
+    "dias_prestamo_min": 1,
+    "dias_prestamo_max": 5,
+    "areas": [
+      "Tecnologías de la Información",
+      "Telecomunicaciones",
+      "Redes de Computadoras",
+      "Laboratorio de Redes (DETRI)"
+    ],
+    "recursos": [
+      {"id_recurso": "RTR-01", "nombre": "Router Cisco ISR 4321", "categoria": "Enrutamiento", "estado_recurso": "Disponible"},
+      {"id_recurso": "SWT-01", "nombre": "Switch Cisco Catalyst 2960", "categoria": "Conmutación", "estado_recurso": "Disponible"},
+      {"id_recurso": "AP-01", "nombre": "Access Point Ubiquiti UniFi 6", "categoria": "Inalámbrico", "estado_recurso": "Disponible"},
+      {"id_recurso": "CAB-01", "nombre": "Cable Consola RJ45 a USB", "categoria": "Accesorios", "estado_recurso": "Disponible"},
+      {"id_recurso": "FLK-01", "nombre": "Certificador de Cableado Fluke", "categoria": "Diagnóstico", "estado_recurso": "Disponible"},
+      {"id_recurso": "FIB-01", "nombre": "Kit Patch Cord Fibra LC-LC", "categoria": "Fibra Óptica", "estado_recurso": "Disponible"},
+      {"id_recurso": "SFP-01", "nombre": "Transceptor SFP Gigabit", "categoria": "Módulos", "estado_recurso": "Mantenimiento"},
+      {"id_recurso": "RTR-02", "nombre": "Router MikroTik RB4011", "categoria": "Enrutamiento", "estado_recurso": "Baja"}
+    ]
+  },
+  "iot_embebidos": {
+    "nombre": "Laboratorio de IoT y Sistemas Embebidos",
+    "descripcion": "Préstamo de placas de desarrollo, sensores, módulos LoRa e instrumentación.",
+    "prefijo_invalido": "ESP",
+    "dias_prestamo_min": 2,
+    "dias_prestamo_max": 7,
+    "areas": [
+      "Tecnologías de la Información",
+      "Internet de las Cosas",
+      "Sistemas Embebidos",
+      "Laboratorio de Electrónica y TI"
+    ],
+    "recursos": [
+      {"id_recurso": "ESP-01", "nombre": "Placa ESP32-WROOM DevKit", "categoria": "Microcontrolador", "estado_recurso": "Disponible"},
+      {"id_recurso": "RPI-01", "nombre": "Raspberry Pi 5 (8 GB RAM)", "categoria": "SBC", "estado_recurso": "Disponible"},
+      {"id_recurso": "ARD-01", "nombre": "Kit Arduino Mega 2560", "categoria": "Microcontrolador", "estado_recurso": "Disponible"},
+      {"id_recurso": "SEN-01", "nombre": "Kit Sensores DHT22 y Ultrasonido", "categoria": "Sensores", "estado_recurso": "Disponible"},
+      {"id_recurso": "LOR-01", "nombre": "Módulo Transceptor LoRa SX1278", "categoria": "Comunicaciones IoT", "estado_recurso": "Disponible"},
+      {"id_recurso": "MUL-01", "nombre": "Multímetro Digital Fluke 117", "categoria": "Instrumentación", "estado_recurso": "Disponible"},
+      {"id_recurso": "OSC-01", "nombre": "Osciloscopio Portátil USB", "categoria": "Instrumentación", "estado_recurso": "Mantenimiento"},
+      {"id_recurso": "FUE-01", "nombre": "Fuente DC Regulable 0-30V", "categoria": "Alimentación", "estado_recurso": "Baja"}
+    ]
+  },
+  "computo_datos": {
+    "nombre": "Laboratorio de Cómputo, Datos e IA",
+    "descripcion": "Préstamo de estaciones de trabajo, almacenamiento rápido y equipo para ciencia de datos.",
+    "prefijo_invalido": "LAP",
+    "dias_prestamo_min": 1,
+    "dias_prestamo_max": 6,
+    "areas": [
+      "Tecnologías de la Información",
+      "Almacenamiento y Procesamiento de Datos",
+      "Ciencia de Datos e IA",
+      "Ingeniería de Software"
+    ],
+    "recursos": [
+      {"id_recurso": "LAP-01", "nombre": "Laptop Workstation Core i7 32GB", "categoria": "Cómputo", "estado_recurso": "Disponible"},
+      {"id_recurso": "GPU-01", "nombre": "Estación Portátil con GPU RTX", "categoria": "Cómputo IA", "estado_recurso": "Disponible"},
+      {"id_recurso": "SSD-01", "nombre": "Unidad SSD Externa NVMe 2TB", "categoria": "Almacenamiento", "estado_recurso": "Disponible"},
+      {"id_recurso": "MON-01", "nombre": "Monitor Portátil USB-C 15.6\"", "categoria": "Periféricos", "estado_recurso": "Disponible"},
+      {"id_recurso": "PRY-01", "nombre": "Proyector Full HD Epson", "categoria": "Audiovisual", "estado_recurso": "Disponible"},
+      {"id_recurso": "SRV-01", "nombre": "Mini-PC Laboratorio Proxmox", "categoria": "Virtualización", "estado_recurso": "Disponible"},
+      {"id_recurso": "CAM-01", "nombre": "Cámara 4K para Visión Artificial", "categoria": "Captura", "estado_recurso": "Mantenimiento"},
+      {"id_recurso": "LAP-02", "nombre": "Laptop Lenovo ThinkPad T14", "categoria": "Cómputo", "estado_recurso": "Baja"}
+    ]
+  },
+  "ciberseguridad_forense": {
+    "nombre": "Laboratorio de Ciberseguridad y Forense Digital",
+    "descripcion": "Préstamo de hardware especializado para auditoría, análisis de tráfico y forense.",
+    "prefijo_invalido": "SEC",
+    "dias_prestamo_min": 1,
+    "dias_prestamo_max": 4,
+    "areas": [
+      "Tecnologías de la Información",
+      "Seguridad de la Información",
+      "Informática Forense",
+      "Auditoría de TI"
+    ],
+    "recursos": [
+      {"id_recurso": "ALF-01", "nombre": "Adaptador Wi-Fi Alfa Modo Monitor", "categoria": "Auditoría Wireless", "estado_recurso": "Disponible"},
+      {"id_recurso": "BLQ-01", "nombre": "Bloqueador de Escritura Forense", "categoria": "Forense", "estado_recurso": "Disponible"},
+      {"id_recurso": "YBK-01", "nombre": "Llave Hardware FIDO2 YubiKey 5", "categoria": "Autenticación", "estado_recurso": "Disponible"},
+      {"id_recurso": "SDR-01", "nombre": "Radio Definida por Software HackRF", "categoria": "Análisis RF", "estado_recurso": "Disponible"},
+      {"id_recurso": "FWL-01", "nombre": "Appliance Firewall FortiGate Lab", "categoria": "Seguridad Perimetral", "estado_recurso": "Disponible"},
+      {"id_recurso": "KAL-01", "nombre": "Laptop Aislada con Kali Linux", "categoria": "Pentesting", "estado_recurso": "Disponible"},
+      {"id_recurso": "CLN-01", "nombre": "Clonador de Discos Forense SATA", "categoria": "Forense", "estado_recurso": "Mantenimiento"},
+      {"id_recurso": "TAP-01", "nombre": "Network TAP Pasivo Gigabit", "categoria": "Monitoreo", "estado_recurso": "Baja"}
+    ]
+  },
+  "servidores_cloud": {
+    "nombre": "Laboratorio de Infraestructura y Servidores",
+    "descripcion": "Préstamo de hardware de centros de datos, almacenamiento en red y virtualización.",
+    "prefijo_invalido": "SRV",
+    "dias_prestamo_min": 2,
+    "dias_prestamo_max": 7,
+    "areas": [
+      "Tecnologías de la Información",
+      "Administración de Sistemas",
+      "Infraestructura y Cloud",
+      "Sistemas Operativos"
+    ],
+    "recursos": [
+      {"id_recurso": "NOD-01", "nombre": "Nodo Servidor Compacto 64GB", "categoria": "Servidores", "estado_recurso": "Disponible"},
+      {"id_recurso": "NAS-01", "nombre": "NAS Synology 4 Bahías Lab", "categoria": "Almacenamiento", "estado_recurso": "Disponible"},
+      {"id_recurso": "UPS-01", "nombre": "UPS Interactiva APC 1500VA", "categoria": "Energía", "estado_recurso": "Disponible"},
+      {"id_recurso": "SW3-01", "nombre": "Switch Administrable Capa 3", "categoria": "Red Data Center", "estado_recurso": "Disponible"},
+      {"id_recurso": "KVM-01", "nombre": "Consola KVM sobre IP Portátil", "categoria": "Gestión Remota", "estado_recurso": "Disponible"},
+      {"id_recurso": "HER-01", "nombre": "Kit Ponchadora y Probador Rack", "categoria": "Herramientas", "estado_recurso": "Disponible"},
+      {"id_recurso": "SAS-01", "nombre": "Disco SAS Enterprise 4TB", "categoria": "Almacenamiento", "estado_recurso": "Mantenimiento"},
+      {"id_recurso": "NIC-01", "nombre": "Tarjeta de Red Dual 10GbE", "categoria": "Conectividad", "estado_recurso": "Baja"}
+    ]
+  },
+  "movil_ux_xr": {
+    "nombre": "Laboratorio de Desarrollo Móvil, UX y XR",
+    "descripcion": "Préstamo de dispositivos de prueba multiplataforma, diseño de interfaces y realidad extendida.",
+    "prefijo_invalido": "MOV",
+    "dias_prestamo_min": 1,
+    "dias_prestamo_max": 5,
+    "areas": [
+      "Tecnologías de la Información",
+      "Desarrollo de Aplicaciones Móviles",
+      "Interacción Humano-Computador",
+      "Ingeniería Web y UX"
+    ],
+    "recursos": [
+      {"id_recurso": "VRX-01", "nombre": "Visor Realidad Mixta Meta Quest 3", "categoria": "Realidad Extendida", "estado_recurso": "Disponible"},
+      {"id_recurso": "TAB-01", "nombre": "Tablet iPad Air de Pruebas", "categoria": "Pruebas iOS", "estado_recurso": "Disponible"},
+      {"id_recurso": "MOV-01", "nombre": "Smartphone Android Test Kit", "categoria": "Pruebas Android", "estado_recurso": "Disponible"},
+      {"id_recurso": "WAC-01", "nombre": "Tableta Gráfica Wacom Intuos", "categoria": "Diseño UX/UI", "estado_recurso": "Disponible"},
+      {"id_recurso": "MIC-01", "nombre": "Micrófono Condensador USB", "categoria": "Pruebas Usabilidad", "estado_recurso": "Disponible"},
+      {"id_recurso": "EYE-01", "nombre": "Rastreador Ocular Tobii UX", "categoria": "Evaluación UX", "estado_recurso": "Disponible"},
+      {"id_recurso": "CTR-01", "nombre": "Controlador Háptico XR", "categoria": "Realidad Extendida", "estado_recurso": "Mantenimiento"},
+      {"id_recurso": "MOV-02", "nombre": "Smartphone iPhone SE Test Kit", "categoria": "Pruebas iOS", "estado_recurso": "Baja"}
+    ]
+  }
+}
