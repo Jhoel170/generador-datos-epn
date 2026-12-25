@@ -13,6 +13,7 @@ from reportlab.platypus import (
     Image as RLImage,
     KeepTogether,
     Paragraph,
+    Preformatted,
     SimpleDocTemplate,
     Spacer,
     Table,
@@ -33,6 +34,7 @@ COLOR_RED_TXT = colors.HexColor("#991B1B")
 COLOR_AMBER_TXT = colors.HexColor("#92400E")
 COLOR_SOFT_GREEN = colors.HexColor("#F0FDF4")
 COLOR_GREEN_TXT = colors.HexColor("#166534")
+COLOR_SQL_BG = colors.HexColor("#F8FAFC")
 
 
 def _txt(valor: Any) -> str:
@@ -167,6 +169,15 @@ def _estilos() -> Dict[str, ParagraphStyle]:
             fontName="Courier",
             fontSize=7.4,
             leading=9.6,
+            textColor=COLOR_DARK,
+            alignment=TA_LEFT,
+        ),
+        "sql_code": ParagraphStyle(
+            "sql_code",
+            parent=base["Normal"],
+            fontName="Courier",
+            fontSize=7.6,
+            leading=10.2,
             textColor=COLOR_DARK,
             alignment=TA_LEFT,
         ),
@@ -581,7 +592,9 @@ def generar_pdf_solucionario(
 
     # 6. Actualizaciones UPSERT esperadas en L002
     updates = escenario.get("actualizaciones_upsert", [])
+    sec_sql_num = 5
     if updates:
+        sec_sql_num = 6
         story.append(Spacer(1, 0.22 * cm))
         story.append(KeepTogether([
             _bloque_titulo_seccion("5. Actualizaciones UPSERT esperadas en el Lote L002", est),
@@ -628,6 +641,44 @@ def generar_pdf_solucionario(
         )
         story.append(upd_tbl)
 
+    # 7. Consultas SQL de calificación rápida en pgAdmin 4
+    sql_script = (
+        f"-- 1. Verificar total consolidado (esperado: {meta['total_bd_limpio']} registros limpios)\n"
+        "SELECT COUNT(*) AS total_prestamos FROM prestamos;\n\n"
+        f"-- 2. Verificar distribución por estado (esperado: {meta['activos_finales']} Activo, {meta['devueltos_finales']} Devuelto)\n"
+        "SELECT estado, COUNT(*) AS cantidad\n"
+        "FROM prestamos\n"
+        "GROUP BY estado\n"
+        "ORDER BY estado;\n\n"
+        "-- 3. Verificar rechazos en cuarentena por categoría (comparar con Tabla 3)\n"
+        "SELECT causa_rechazo, COUNT(*) AS cantidad\n"
+        "FROM cuarentena\n"
+        "GROUP BY causa_rechazo\n"
+        "ORDER BY cantidad DESC, causa_rechazo;"
+    )
+    caja_sql = Table([[Preformatted(sql_script, est["sql_code"])]], colWidths=[ancho_util])
+    caja_sql.setStyle(
+        TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), COLOR_SQL_BG),
+            ("BOX", (0, 0), (-1, -1), 0.7, COLOR_BORDER),
+            ("LINEBEFORE", (0, 0), (0, -1), 3.0, COLOR_NAVY),
+            ("TOPPADDING", (0, 0), (-1, -1), 7),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+            ("LEFTPADDING", (0, 0), (-1, -1), 9),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ])
+    )
+    story.append(KeepTogether([
+        Spacer(1, 0.25 * cm),
+        _bloque_titulo_seccion(f"{sec_sql_num}. Consultas SQL de calificación rápida (pgAdmin 4)", est),
+        Spacer(1, 0.1 * cm),
+        Paragraph(
+            "Copie y ejecute estas tres consultas en la base de datos del estudiante para contrastar sus resultados contra las tablas 2 y 3 de este solucionario:",
+            est["body"],
+        ),
+        caja_sql,
+    ]))
+
     doc.build(
         story,
         onFirstPage=lambda c, d: _dibujar_pie_pagina(c, d, meta["periodo"]),
@@ -662,4 +713,4 @@ if __name__ == "__main__":
     )
     salida = Path("prueba_solucionario.pdf")
     salida.write_bytes(pdf_bytes)
-    print(f"[OK] PDF generado correctamente: {salida.resolve()} ({len(pdf_bytes)} bytes)")
+    print(f"[OK] PDF Solucionario actualizado: {salida.resolve()} ({len(pdf_bytes)} bytes)")

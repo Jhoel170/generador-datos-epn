@@ -74,7 +74,7 @@ CATALOGO_ERRORES = {
     "Doble préstamo": {
         "grupo": "Rechazable",
         "dimension": "Regla de negocio",
-        "descripcion": "El mismo recurso figura como 'Activo' simultáneamente para otro usuario.",
+        "descripcion": "Un equipo aún prestado ('Activo' sin devolución) es solicitado nuevamente por otro usuario.",
     },
     # Grupo 2: Limpiables (Transformación / Normalización)
     "Espacios extra": {
@@ -152,11 +152,23 @@ def rango_fechas_semestre(periodo: str) -> Tuple[date, date]:
     return date(anio, 10, 5), date(anio + 1, 2, 12)
 
 
+def dias_habiles_en_rango(inicio: date, fin: date) -> List[date]:
+    dias: List[date] = []
+    actual = inicio
+    while actual <= fin:
+        if actual.weekday() < 5:
+            dias.append(actual)
+        actual += timedelta(days=1)
+    return dias or [inicio]
+
+
 def fecha_habil_aleatoria(rng: random.Random, inicio: date, fin: date) -> date:
+    if fin < inicio:
+        return inicio
     total_dias = max(1, (fin - inicio).days)
     for _ in range(40):
         candidata = inicio + timedelta(days=rng.randint(0, total_dias))
-        if candidata.weekday() < 5:  # Lunes a viernes
+        if candidata.weekday() < 5:
             return candidata
     return inicio
 
@@ -238,8 +250,9 @@ def _inyectar_error_en_fila(
     dominio: Dict[str, Any],
     recursos_inactivos: List[Dict[str, Any]],
     ids_validos_previos: List[str],
-    recursos_activos_en_lote: List[Tuple[str, str]],
+    prestamos_activos_vigentes: List[Dict[str, Any]],
     rango_inicio: date,
+    fin_sem: date,
 ) -> Tuple[str, str, str, Optional[str]]:
     """Modifica la fila in-place y devuelve (campo, valor_erroneo, explicacion, id_referencia_previa)."""
     pref = dominio.get("prefijo_invalido", "EQP")
@@ -326,15 +339,20 @@ def _inyectar_error_en_fila(
             None,
         )
 
-    if categoria == "Doble préstamo" and recursos_activos_en_lote:
-        rec_id, prestamo_orig = rng.choice(recursos_activos_en_lote)
+    if categoria == "Doble préstamo" and prestamos_activos_vigentes:
+        activo_ref = rng.choice(prestamos_activos_vigentes)
+        rec_id = activo_ref["id_recurso"]
+        prestamo_orig = activo_ref["id_prestamo"]
+        f_orig = date.fromisoformat(activo_ref["fecha_prestamo"])
+        f_conflicto = min(sumar_dias_habiles(f_orig, 1), fin_sem)
         fila["id_recurso"] = rec_id
+        fila["fecha_prestamo"] = f_conflicto.isoformat()
         fila["estado"] = "Activo"
         fila["fecha_devolucion"] = ""
         return (
             "id_recurso",
             rec_id,
-            f"El recurso '{rec_id}' ya figura como 'Activo' en el préstamo previo {prestamo_orig}.",
+            f"El equipo '{rec_id}' sigue prestado ('Activo' sin devolución) en {prestamo_orig} desde {activo_ref['fecha_prestamo']}; no puede volver a prestarse.",
             prestamo_orig,
         )
 
@@ -389,7 +407,12 @@ def generar_escenario(
     semilla_extra: str = "",
     ruta_dominios: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """Genera un escenario académico completo, coherente y 100% reproducible."""
+    """
+    Genera un escenario académico completo, coherente y 100% reproducible.
+    En todos los registros válidos ningún recurso puede prestarse mientras siga
+    'Activo' (sin devolución), respetando el orden cronológico sin solapamientos
+    tanto dentro de L001 como entre L001 y L002.
+    """
     dominios = cargar_dominios(ruta_dominios)
     if dominio_key not in dominios:
         raise ValueError(f"Dominio no encontrado: {dominio_key}")
@@ -405,7 +428,7 @@ def generar_escenario(
         errores_activos = [k for k, v in CATALOGO_ERRORES.items() if v["grupo"] == "Rechazable"]
 
     errores_fila_activos = [e for e in errores_activos if e != "Correo inválido"]
-    inyectar_correo = "Correo inválido" in errores_activos
+    inyectar_correo = ("Correo inválido" in errores_activos) and (porcentaje_error > 0)
 
     usuarios, errores_usuarios = generar_usuarios(
         rng=rng,
@@ -425,13 +448,17 @@ def generar_escenario(
     actualizaciones_upsert: List[Dict[str, Any]] = []
     contador_id = 1
 
+    # Control de disponibilidad real por equipo a lo largo de todo el semestre
+    disponible_desde: Dict[str, date] = {r["id_recurso"]: inicio_sem for r in recursos_disp}
+    activo_vigente: Dict[str, Optional[Dict[str, Any]]] = {r["id_recurso"]: None for r in recursos_disp}
+
     def construir_lote(
         lote_nombre: str,
         total_filas: int,
         fecha_ini: date,
         fecha_fin: date,
-        activos_previos: Optional[List[Dict[str, Any]]] = None,
-    ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, int]]:
+        es_segundo_lote: bool = False,
+    ) -> Tuple[List[Dict[str, Any]], Dict[str, int]]:
         nonlocal contador_id
 
         n_errores = round(total_filas * (porcentaje_error / 100.0)) if errores_fila_activos else 0
@@ -439,83 +466,139 @@ def generar_escenario(
         n_validos = total_filas - n_errores
 
         filas_validas: List[Dict[str, Any]] = []
-        activos_del_lote: List[Dict[str, Any]] = []
-        recursos_ocupados = set()
-
-        # En L002, convertir algunos préstamos Activos de L001 en Devuelto (UPSERT)
         n_updates = 0
-        if activos_previos and n_validos >= 2:
-            max_upd = min(len(activos_previos), max(1, n_validos // 3))
-            elegidos = rng.sample(activos_previos, max_upd)
-            for prev in elegidos:
-                f_pres = date.fromisoformat(prev["fecha_prestamo"])
-                f_dev = sumar_dias_habiles(f_pres, rng.randint(dias_min, dias_max))
-                if f_dev > fin_sem:
-                    f_dev = fin_sem
-                fila_upd = {
-                    "id_prestamo": prev["id_prestamo"],
-                    "id_usuario": prev["id_usuario"],
-                    "id_recurso": prev["id_recurso"],
-                    "fecha_prestamo": prev["fecha_prestamo"],
-                    "fecha_devolucion": f_dev.isoformat(),
-                    "estado": "Devuelto",
-                }
-                filas_validas.append(fila_upd)
-                actualizaciones_upsert.append({
-                    "id_prestamo": prev["id_prestamo"],
-                    "id_usuario": prev["id_usuario"],
-                    "id_recurso": prev["id_recurso"],
-                    "estado_anterior": "Activo",
-                    "estado_nuevo": "Devuelto",
-                    "fecha_devolucion": f_dev.isoformat(),
-                })
-                n_updates += 1
 
+        # 1. En L002, devolver parte de los equipos que quedaron 'Activo' en L001 (UPSERT)
+        if es_segundo_lote and n_validos >= 2:
+            activos_l1 = [p for p in activo_vigente.values() if p is not None]
+            if activos_l1:
+                max_devolver = max(1, len(activos_l1) - 1) if len(activos_l1) >= 2 else 1
+                n_dev = min(max_devolver, max(1, n_validos // 3))
+                elegidos = rng.sample(activos_l1, n_dev)
+                for prev in elegidos:
+                    f_pres = date.fromisoformat(prev["fecha_prestamo"])
+                    f_dev = sumar_dias_habiles(f_pres, rng.randint(dias_min, dias_max))
+                    if f_dev < fecha_ini:
+                        f_dev = fecha_habil_aleatoria(rng, fecha_ini, min(fecha_ini + timedelta(days=10), fecha_fin))
+                    if f_dev > fecha_fin:
+                        f_dev = fecha_fin
+                    fila_upd = {
+                        "id_prestamo": prev["id_prestamo"],
+                        "id_usuario": prev["id_usuario"],
+                        "id_recurso": prev["id_recurso"],
+                        "fecha_prestamo": prev["fecha_prestamo"],
+                        "fecha_devolucion": f_dev.isoformat(),
+                        "estado": "Devuelto",
+                    }
+                    filas_validas.append(fila_upd)
+                    actualizaciones_upsert.append({
+                        "id_prestamo": prev["id_prestamo"],
+                        "id_usuario": prev["id_usuario"],
+                        "id_recurso": prev["id_recurso"],
+                        "estado_anterior": "Activo",
+                        "estado_nuevo": "Devuelto",
+                        "fecha_devolucion": f_dev.isoformat(),
+                    })
+                    # Solo tras devolverlo el equipo queda libre desde el siguiente día hábil
+                    rec_id = prev["id_recurso"]
+                    activo_vigente[rec_id] = None
+                    disponible_desde[rec_id] = sumar_dias_habiles(f_dev, 1)
+                    n_updates += 1
+
+        # 2. Nuevos préstamos válidos: SOLO sobre equipos libres (nunca sobre un equipo Activo)
         n_nuevos = n_validos - n_updates
-        for _ in range(n_nuevos):
-            id_p = f"P-{contador_id:03d}"
-            contador_id += 1
-            usr = rng.choice(usuarios)
+        libres_en_lote = [r["id_recurso"] for r in recursos_disp if activo_vigente[r["id_recurso"]] is None]
 
-            libres = [r for r in recursos_disp if r["id_recurso"] not in recursos_ocupados]
-            quiero_activo = rng.random() < 0.48 and len(libres) > 0
+        if libres_en_lote and n_nuevos > 0:
+            objetivo_activos = min(
+                len(libres_en_lote),
+                max(
+                    1,
+                    min(
+                        len(libres_en_lote) - (1 if not es_segundo_lote and len(libres_en_lote) >= 3 else 0),
+                        round(n_nuevos * 0.25),
+                    ),
+                ),
+            )
+            if not es_segundo_lote and len(libres_en_lote) >= 4:
+                objetivo_activos = min(n_nuevos, max(3, min(len(libres_en_lote) - 1, objetivo_activos)))
+            recursos_que_quedan_activos = set(
+                rng.sample(libres_en_lote, min(objetivo_activos, len(libres_en_lote), n_nuevos))
+            )
+        else:
+            recursos_que_quedan_activos = set()
 
-            if quiero_activo:
-                rec = rng.choice(libres)
-                recursos_ocupados.add(rec["id_recurso"])
-                f_pres = fecha_habil_aleatoria(rng, fecha_ini, fecha_fin)
-                fila = {
+        n_devueltos_nuevos = n_nuevos - len(recursos_que_quedan_activos)
+
+        asignaciones_dev: Dict[str, int] = {rid: 0 for rid in libres_en_lote}
+        for _ in range(n_devueltos_nuevos):
+            if not libres_en_lote:
+                break
+            rid = rng.choice(libres_en_lote)
+            asignaciones_dev[rid] += 1
+
+        for rid in libres_en_lote:
+            cant_dev = asignaciones_dev[rid]
+            termina_activo = rid in recursos_que_quedan_activos
+            total_slots = cant_dev + (1 if termina_activo else 0)
+            if total_slots == 0:
+                continue
+
+            inicio_rec = max(fecha_ini, disponible_desde[rid])
+            habiles = dias_habiles_en_rango(inicio_rec, fecha_fin)
+            paso = max(1, len(habiles) // max(1, total_slots))
+            cursor_idx = 0
+
+            for _ in range(cant_dev):
+                id_p = f"P-{contador_id:03d}"
+                contador_id += 1
+                usr = rng.choice(usuarios)
+
+                f_pres = habiles[min(cursor_idx, len(habiles) - 1)]
+                max_dur_idx = max(1, min(dias_max, paso - 1)) if paso > 1 else 0
+                dur_idx = rng.randint(min(dias_min, max_dur_idx), max_dur_idx) if max_dur_idx >= 1 else 0
+                idx_dev = min(cursor_idx + dur_idx, len(habiles) - 1)
+                f_dev = habiles[idx_dev]
+                if f_dev < f_pres:
+                    f_dev = f_pres
+
+                filas_validas.append({
                     "id_prestamo": id_p,
                     "id_usuario": usr["id_usuario"],
-                    "id_recurso": rec["id_recurso"],
+                    "id_recurso": rid,
+                    "fecha_prestamo": f_pres.isoformat(),
+                    "fecha_devolucion": f_dev.isoformat(),
+                    "estado": "Devuelto",
+                })
+                disponible_desde[rid] = sumar_dias_habiles(f_dev, 1)
+                cursor_idx = min(idx_dev + 1, len(habiles) - 1)
+
+            if termina_activo:
+                id_p = f"P-{contador_id:03d}"
+                contador_id += 1
+                usr = rng.choice(usuarios)
+                f_pres = habiles[min(max(cursor_idx, len(habiles) - max(1, paso)), len(habiles) - 1)]
+                if disponible_desde[rid] > f_pres and disponible_desde[rid] <= fecha_fin:
+                    f_pres = disponible_desde[rid]
+                fila_act = {
+                    "id_prestamo": id_p,
+                    "id_usuario": usr["id_usuario"],
+                    "id_recurso": rid,
                     "fecha_prestamo": f_pres.isoformat(),
                     "fecha_devolucion": "",
                     "estado": "Activo",
                 }
-                activos_del_lote.append(fila)
-            else:
-                rec = rng.choice(recursos_disp)
-                f_pres = fecha_habil_aleatoria(rng, fecha_ini, fecha_fin)
-                f_dev = sumar_dias_habiles(f_pres, rng.randint(dias_min, dias_max))
-                if f_dev > fin_sem:
-                    f_dev = fin_sem
-                fila = {
-                    "id_prestamo": id_p,
-                    "id_usuario": usr["id_usuario"],
-                    "id_recurso": rec["id_recurso"],
-                    "fecha_prestamo": f_pres.isoformat(),
-                    "fecha_devolucion": f_dev.isoformat(),
-                    "estado": "Devuelto",
-                }
-            filas_validas.append(fila)
+                filas_validas.append(fila_act)
+                activo_vigente[rid] = fila_act
 
+        # 3. Inyectar filas con errores (exactamente 1 error claro por fila)
         ids_previos = [f["id_prestamo"] for f in filas_validas]
-        rec_activos = [(f["id_recurso"], f["id_prestamo"]) for f in activos_del_lote]
+        activos_globales = [p for p in activo_vigente.values() if p is not None]
 
         pool_disponible = list(errores_fila_activos)
         if not recursos_inact and "Recurso inactivo" in pool_disponible:
             pool_disponible.remove("Recurso inactivo")
-        if not rec_activos and "Doble préstamo" in pool_disponible:
+        if not activos_globales and "Doble préstamo" in pool_disponible:
             pool_disponible.remove("Doble préstamo")
         if not ids_previos and "ID duplicado" in pool_disponible:
             pool_disponible.remove("ID duplicado")
@@ -534,7 +617,6 @@ def generar_escenario(
             (f, None) for f in filas_validas
         ]
 
-        # Insertar cada fila con error en posición realista (si depende de otra, siempre después)
         for cat in bolsa_errores:
             id_p = f"P-{contador_id:03d}"
             contador_id += 1
@@ -559,8 +641,9 @@ def generar_escenario(
                 dominio=dominio,
                 recursos_inactivos=recursos_inact,
                 ids_validos_previos=ids_previos,
-                recursos_activos_en_lote=rec_activos,
+                prestamos_activos_vigentes=activos_globales,
                 rango_inicio=inicio_sem,
+                fin_sem=fin_sem,
             )
             meta_err = {
                 "lote": lote_nombre,
@@ -587,7 +670,7 @@ def generar_escenario(
         for idx_final, (fila_f, meta_e) in enumerate(etiquetadas):
             lote_final.append(fila_f)
             if meta_e is not None:
-                meta_e["fila"] = idx_final + 2  # Fila 1 es encabezado en CSV/Excel
+                meta_e["fila"] = idx_final + 2  # Fila 1 es encabezado
                 mapa_errores.append(meta_e)
                 if meta_e["grupo"] == "Rechazable":
                     n_rechazables += 1
@@ -596,28 +679,25 @@ def generar_escenario(
 
         resumen_lote = {
             "leidos": len(lote_final),
-            "insertados": n_nuevos,
+            "insertados": len(filas_validas) - n_updates,
             "actualizados": n_updates,
-            "validos_totales": n_validos,
+            "validos_totales": len(filas_validas),
             "errores_totales": n_errores,
             "rechazables": n_rechazables,
             "limpiables": n_limpiables,
         }
-        return lote_final, activos_del_lote, resumen_lote
+        return lote_final, resumen_lote
 
-    lote1, activos_l1, resumen_l1 = construir_lote("L001", n_lote1, inicio_sem, mitad_sem)
+    lote1, resumen_l1 = construir_lote("L001", n_lote1, inicio_sem, mitad_sem, es_segundo_lote=False)
     lote2: List[Dict[str, Any]] = []
     resumen_l2: Optional[Dict[str, int]] = None
 
     if incluir_lote2:
-        lote2, activos_l2, resumen_l2 = construir_lote(
-            "L002", n_lote2, mitad_sem + timedelta(days=1), fin_sem, activos_previos=activos_l1
+        lote2, resumen_l2 = construir_lote(
+            "L002", n_lote2, mitad_sem + timedelta(days=1), fin_sem, es_segundo_lote=True
         )
-    else:
-        activos_l2 = []
 
-    ids_actualizados = {u["id_prestamo"] for u in actualizaciones_upsert}
-    activos_finales = sum(1 for f in activos_l1 if f["id_prestamo"] not in ids_actualizados) + len(activos_l2)
+    activos_finales = sum(1 for p in activo_vigente.values() if p is not None)
     total_bd_limpio = resumen_l1["insertados"] + (resumen_l2["insertados"] if resumen_l2 else 0)
     devueltos_finales = total_bd_limpio - activos_finales
 
@@ -693,18 +773,33 @@ def exportar_tabla(
 
     if formato == "SQL":
         cols = list(df.columns)
-        ddl_cols = ",\n    ".join(f"{c} TEXT" for c in cols)
+        pk_map = {
+            "usuarios": "id_usuario",
+            "recursos": "id_recurso",
+        }
+        pk_col = pk_map.get(nombre_tabla)
+
+        ddl_lines = []
+        for c in cols:
+            if c == pk_col:
+                ddl_lines.append(f"    {c} VARCHAR(50) PRIMARY KEY")
+            elif pk_col is not None:
+                ddl_lines.append(f"    {c} TEXT NOT NULL")
+            else:
+                ddl_lines.append(f"    {c} TEXT")
+
         lineas = [
-            f"-- Tabla generada para {nombre_tabla}",
+            f"-- Script SQL generado para PostgreSQL ({nombre_tabla})",
             f"CREATE TABLE IF NOT EXISTS {nombre_tabla} (",
-            f"    {ddl_cols}",
+            ",\n".join(ddl_lines),
             ");",
             "",
         ]
         col_list = ", ".join(cols)
+        suffix = f" ON CONFLICT ({pk_col}) DO NOTHING;" if pk_col else ";"
         for r in registros:
             vals = ", ".join(_escapar_sql(r.get(c, "")) for c in cols)
-            lineas.append(f"INSERT INTO {nombre_tabla} ({col_list}) VALUES ({vals});")
+            lineas.append(f"INSERT INTO {nombre_tabla} ({col_list}) VALUES ({vals}){suffix}")
         return ("\n".join(lineas) + "\n").encode("utf-8"), "sql"
 
     if formato == "XML":
@@ -759,6 +854,51 @@ def generar_archivo_critico(
     return contenido, f"prestamos_LOTE_CRITICO_sin_columna.{ext}", "Se eliminó la columna obligatoria 'estado'."
 
 
+def construir_leeme_escenario(
+    escenario: Dict[str, Any],
+    archivos_paquete: List[str],
+    formatos_usados: Dict[str, str],
+) -> str:
+    """Genera LEEME_ESCENARIO.txt para los estudiantes (contexto y reglas, sin pistas de errores)."""
+    meta = escenario["metadata"]
+    lista_arch = "\n".join(f"  - {a}" for a in archivos_paquete)
+    return (
+        "========================================================================\n"
+        "ESCUELA POLITÉCNICA NACIONAL — FIEE / DETRI\n"
+        "Asignatura: Almacenamiento y Procesamiento de Datos (Carrera de TI)\n"
+        "========================================================================\n\n"
+        f"Periodo académico : {meta['periodo']}\n"
+        f"Laboratorio       : {meta['dominio_nombre']}\n"
+        f"Descripción       : {meta['dominio_descripcion']}\n"
+        f"Rango lectivo     : {meta['rango_semestre']} (solo días hábiles)\n"
+        f"Semilla escenario : {meta['semilla']}\n\n"
+        "1. ARCHIVOS INCLUIDOS EN ESTE PAQUETE\n"
+        f"{lista_arch}\n\n"
+        "   Formatos configurados:\n"
+        f"   * Préstamos : {formatos_usados.get('prestamos', 'CSV')}\n"
+        f"   * Recursos  : {formatos_usados.get('recursos', 'JSON')}\n"
+        f"   * Usuarios  : {formatos_usados.get('usuarios', 'SQL')}\n\n"
+        "2. REGLAS DE NEGOCIO Y CALIDAD DE DATOS\n"
+        "   - Respalde siempre los archivos originales intactos en la carpeta raw/<lote_id>/.\n"
+        "   - Campos obligatorios en préstamos: id_prestamo, id_usuario, id_recurso,\n"
+        "     fecha_prestamo y estado.\n"
+        "   - Estados permitidos: 'Activo' (fecha_devolucion debe ser NULL/vacía) o\n"
+        "     'Devuelto' (fecha_devolucion obligatoria y >= fecha_prestamo).\n"
+        "   - Integridad referencial: id_usuario debe existir en usuarios e id_recurso\n"
+        "     debe existir en el catálogo de recursos con estado 'Disponible'.\n"
+        "   - Regla de disponibilidad: un equipo que se encuentra prestado ('Activo')\n"
+        "     NO puede volver a prestarse a otro usuario mientras no sea devuelto.\n"
+        "   - Lotes consecutivos: al procesar L002, los préstamos que cambiaron de\n"
+        "     'Activo' a 'Devuelto' deben actualizarse mediante UPSERT sin duplicarse.\n"
+        "   - Idempotencia: reejecutar el mismo lote no debe duplicar filas válidas\n"
+        "     ni registros en cuarentena.\n\n"
+        "3. CÓDIGOS DE SALIDA ESPERADOS (INTEGRACIÓN CON ORQUESTADOR)\n"
+        "   - 0 : Procesamiento completado, con rechazos en cuarentena u omitido.\n"
+        "   - 1 : Error técnico transitorio (ej. fallo de conexión a PostgreSQL).\n"
+        "   - 2 : Error crítico permanente de estructura/archivo (detener sin reintento).\n"
+    )
+
+
 def construir_zip_estudiantes(
     escenario: Dict[str, Any],
     formato_prestamos: str = "CSV",
@@ -766,8 +906,10 @@ def construir_zip_estudiantes(
     formato_usuarios: str = "SQL",
     delimitador_csv: str = ",",
     error_critico: Optional[str] = None,
+    incluir_leeme: bool = True,
+    hoja_guia_pdf: Optional[Tuple[str, bytes]] = None,
 ) -> Tuple[bytes, List[str], Optional[Dict[str, str]]]:
-    """Empaqueta los archivos listos para estudiantes (sin pistas de errores)."""
+    """Empaqueta los archivos listos para entregar a los estudiantes (sin pistas de errores)."""
     buf = io.BytesIO()
     archivos_creados: List[str] = []
     info_critico: Optional[Dict[str, str]] = None
@@ -797,6 +939,24 @@ def construir_zip_estudiantes(
             archivos_creados.append(fname_crit)
             info_critico = {"archivo": fname_crit, "tipo": error_critico, "detalle": detalle_crit}
 
+        if hoja_guia_pdf is not None:
+            guia_name, guia_bytes = hoja_guia_pdf
+            zf.writestr(guia_name, guia_bytes)
+            archivos_creados.append(guia_name)
+
+        if incluir_leeme:
+            leeme_txt = construir_leeme_escenario(
+                escenario=escenario,
+                archivos_paquete=list(archivos_creados),
+                formatos_usados={
+                    "prestamos": formato_prestamos,
+                    "recursos": formato_recursos,
+                    "usuarios": formato_usuarios,
+                },
+            )
+            zf.writestr("LEEME_ESCENARIO.txt", leeme_txt.encode("utf-8"))
+            archivos_creados.append("LEEME_ESCENARIO.txt")
+
     return buf.getvalue(), archivos_creados, info_critico
 
 
@@ -818,15 +978,14 @@ if __name__ == "__main__":
         porcentaje_error=args.error_pct,
     )
     print(f"Escenario OK | {esc['metadata']['dominio_nombre']} ({esc['metadata']['periodo']})")
-    print(f"Semilla: {esc['metadata']['semilla']} | Rango: {esc['metadata']['rango_semestre']}")
-    print("Resumen L001:", esc["resumen_lotes"]["L001"])
-    print("Resumen L002:", esc["resumen_lotes"]["L002"])
-    print(f"Actualizaciones UPSERT en L002: {len(esc['actualizaciones_upsert'])}")
-    print(f"Errores inyectados totales: {len(esc['mapa_errores'])} -> {esc['conteo_categorias']}\n")
+    print(f"BD final esperada: {esc['metadata']['total_bd_limpio']} ({esc['metadata']['activos_finales']} Activo, {esc['metadata']['devueltos_finales']} Devuelto)")
+    print(f"UPSERT en L002: {len(esc['actualizaciones_upsert'])} | Errores: {len(esc['mapa_errores'])}")
 
-    for fmt in FORMATOS_SOPORTADOS:
-        try:
-            b, ext = exportar_tabla(esc["lotes"]["L001"], "prestamos_L001", fmt)
-            print(f"  [OK] Exportación {fmt:14s} -> .{ext} ({len(b)} bytes)")
-        except Exception as exc:
-            print(f"  [AVISO] {fmt}: {exc}")
+    _, archivos_zip, _ = construir_zip_estudiantes(
+        esc, "CSV", "JSON", "SQL", error_critico="Columna faltante"
+    )
+    print("Archivos en ZIP:", archivos_zip)
+
+    sql_u, _ = exportar_tabla(esc["usuarios"], "usuarios", "SQL")
+    primera_pk = [l for l in sql_u.decode("utf-8").splitlines() if "PRIMARY KEY" in l]
+    print("SQL usuarios PK:", primera_pk[0].strip() if primera_pk else "NO ENCONTRADA")

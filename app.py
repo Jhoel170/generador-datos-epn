@@ -13,6 +13,7 @@ from generador import (
     exportar_tabla,
     generar_escenario,
 )
+from hoja_guia import generar_pdf_hoja_guia
 from reporte_pdf import generar_pdf_solucionario
 
 # ==============================================================================
@@ -163,7 +164,7 @@ CSS_EPN = """
         background-color: #FFFFFF;
         border: 1px solid #CBD5E1;
         border-radius: 4px;
-        padding: 16px 18px;
+        padding: 15px 18px;
         margin-bottom: 12px;
     }
     .download-panel h4 {
@@ -174,7 +175,29 @@ CSS_EPN = """
     .download-panel p {
         color: #475569;
         font-size: 13px;
-        margin: 0 0 10px 0;
+        margin: 0 0 6px 0;
+    }
+
+    /* Leyenda discreta de colores en vista previa */
+    .leyenda-colores {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        font-size: 12.5px;
+        color: #334155;
+        margin: 4px 0 10px 0;
+    }
+    .leyenda-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .leyenda-dot {
+        width: 12px;
+        height: 12px;
+        border-radius: 2px;
+        border: 1px solid #CBD5E1;
+        display: inline-block;
     }
 
     /* Barra lateral institucional */
@@ -193,10 +216,32 @@ CSS_EPN = """
 st.markdown(CSS_EPN, unsafe_allow_html=True)
 
 # ==============================================================================
-# ESTADO INICIAL DE ERRORES (SIN RETRASO DE ACTUALIZACIÓN)
+# ESTADO INICIAL DE CONTROLES Y PERFILES RÁPIDOS
 # ==============================================================================
 RECHAZABLES_KEYS = [k for k, v in CATALOGO_ERRORES.items() if v["grupo"] == "Rechazable"]
 LIMPIABLES_KEYS = [k for k, v in CATALOGO_ERRORES.items() if v["grupo"] == "Limpiable"]
+
+BASICOS_SET = {
+    "Campo vacío",
+    "ID duplicado",
+    "Fecha inválida",
+    "Recurso inexistente",
+    "Usuario inexistente",
+    "Estado inválido",
+    "Estado incoherente",
+    "Fecha incoherente",
+}
+
+st.session_state.setdefault("perfil_practica", "Práctica 1 completa (Etapas 1 y 2)")
+st.session_state.setdefault("n_lote1", 30)
+st.session_state.setdefault("incluir_lote2", True)
+st.session_state.setdefault("n_lote2", 20)
+st.session_state.setdefault("n_usuarios", 12)
+st.session_state.setdefault("porcentaje_error", 20)
+st.session_state.setdefault("formato_prestamos", "CSV")
+st.session_state.setdefault("formato_recursos", "JSON")
+st.session_state.setdefault("formato_usuarios", "SQL")
+st.session_state.setdefault("error_critico", "Columna faltante")
 
 for cat in RECHAZABLES_KEYS:
     st.session_state.setdefault(f"err_{cat}", True)
@@ -214,21 +259,88 @@ def _aplicar_perfil_errores(modo: str):
         for c in RECHAZABLES_KEYS + LIMPIABLES_KEYS:
             st.session_state[f"err_{c}"] = True
     elif modo == "basicos":
-        basicos = {
-            "Campo vacío",
-            "ID duplicado",
-            "Fecha inválida",
-            "Recurso inexistente",
-            "Usuario inexistente",
-            "Estado inválido",
-            "Estado incoherente",
-            "Fecha incoherente",
-        }
         for c in RECHAZABLES_KEYS + LIMPIABLES_KEYS:
-            st.session_state[f"err_{c}"] = c in basicos
+            st.session_state[f"err_{c}"] = c in BASICOS_SET
     elif modo == "ninguno":
         for c in RECHAZABLES_KEYS + LIMPIABLES_KEYS:
             st.session_state[f"err_{c}"] = False
+
+
+def _al_cambiar_perfil_practica():
+    perfil = st.session_state["perfil_practica"]
+    if perfil == "Práctica 1 completa (Etapas 1 y 2)":
+        st.session_state["n_lote1"] = 30
+        st.session_state["incluir_lote2"] = True
+        st.session_state["n_lote2"] = 20
+        st.session_state["n_usuarios"] = 12
+        st.session_state["porcentaje_error"] = 20
+        st.session_state["formato_prestamos"] = "CSV"
+        st.session_state["formato_recursos"] = "JSON"
+        st.session_state["formato_usuarios"] = "SQL"
+        st.session_state["error_critico"] = "Columna faltante"
+        _aplicar_perfil_errores("rechazables")
+    elif perfil == "Práctica inicial (1 lote, errores básicos)":
+        st.session_state["n_lote1"] = 30
+        st.session_state["incluir_lote2"] = False
+        st.session_state["n_lote2"] = 20
+        st.session_state["n_usuarios"] = 10
+        st.session_state["porcentaje_error"] = 20
+        st.session_state["formato_prestamos"] = "CSV"
+        st.session_state["formato_recursos"] = "JSON"
+        st.session_state["formato_usuarios"] = "SQL"
+        st.session_state["error_critico"] = "Ninguno"
+        _aplicar_perfil_errores("basicos")
+    elif perfil == "Práctica avanzada (Multiformato + Limpieza)":
+        st.session_state["n_lote1"] = 40
+        st.session_state["incluir_lote2"] = True
+        st.session_state["n_lote2"] = 25
+        st.session_state["n_usuarios"] = 15
+        st.session_state["porcentaje_error"] = 25
+        st.session_state["formato_prestamos"] = "Excel (.xlsx)"
+        st.session_state["formato_recursos"] = "JSON"
+        st.session_state["formato_usuarios"] = "SQL"
+        st.session_state["error_critico"] = "Columna faltante"
+        _aplicar_perfil_errores("todos")
+
+
+def _estilizar_tabla_lote(df: pd.DataFrame, lote_nombre: str, escenario_data: dict):
+    """Resalta filas en colores suaves: rojo (Rechazable), amarillo (Limpiable), azul (UPSERT)."""
+    mapa_fila_grupo = {
+        e["fila"]: e["grupo"]
+        for e in escenario_data["mapa_errores"]
+        if e["lote"] == lote_nombre
+    }
+    ids_upsert = (
+        {u["id_prestamo"] for u in escenario_data.get("actualizaciones_upsert", [])}
+        if lote_nombre == "L002"
+        else set()
+    )
+
+    def _color_fila(row):
+        num_fila = row.name
+        grupo = mapa_fila_grupo.get(num_fila)
+        if grupo == "Rechazable":
+            return ["background-color: #FEE2E2; color: #7F1D1D"] * len(row)
+        if grupo == "Limpiable":
+            return ["background-color: #FEF3C7; color: #78350F"] * len(row)
+        if row.get("id_prestamo") in ids_upsert:
+            return ["background-color: #DBEAFE; color: #1E3A8A"] * len(row)
+        return [""] * len(row)
+
+    return df.style.apply(_color_fila, axis=1)
+
+
+def _estilizar_tabla_usuarios(df: pd.DataFrame, escenario_data: dict):
+    filas_err = {
+        e["fila"] for e in escenario_data["mapa_errores"] if e["lote"] == "USUARIOS"
+    }
+
+    def _color_fila(row):
+        if row.name in filas_err:
+            return ["background-color: #FEF3C7; color: #78350F"] * len(row)
+        return [""] * len(row)
+
+    return df.style.apply(_color_fila, axis=1)
 
 
 # ==============================================================================
@@ -242,7 +354,19 @@ claves_dominios = list(dominios.keys())
 # ==============================================================================
 with st.sidebar:
     st.markdown("### Configuración del Escenario")
-    st.caption("Cada periodo y laboratorio genera un conjunto reproducible distinto.")
+
+    st.selectbox(
+        "Perfil rápido de práctica",
+        options=[
+            "Práctica 1 completa (Etapas 1 y 2)",
+            "Práctica inicial (1 lote, errores básicos)",
+            "Práctica avanzada (Multiformato + Limpieza)",
+            "Personalizado",
+        ],
+        key="perfil_practica",
+        on_change=_al_cambiar_perfil_practica,
+        help="Aplica una configuración lista en un clic. Luego puede ajustar cualquier parámetro libremente.",
+    )
 
     periodo = st.text_input(
         "Periodo académico",
@@ -266,28 +390,28 @@ with st.sidebar:
     st.divider()
     st.markdown("### Volumen y Calidad")
 
-    n_lote1 = st.number_input("Registros en Lote L001", min_value=10, max_value=500, value=30, step=5)
-    incluir_lote2 = st.checkbox("Incluir Lote L002 (actualizaciones UPSERT)", value=True)
+    n_lote1 = st.number_input("Registros en Lote L001", min_value=10, max_value=500, step=5, key="n_lote1")
+    incluir_lote2 = st.checkbox("Incluir Lote L002 (actualizaciones UPSERT)", key="incluir_lote2")
     n_lote2 = (
-        st.number_input("Registros en Lote L002", min_value=5, max_value=300, value=20, step=5)
+        st.number_input("Registros en Lote L002", min_value=5, max_value=300, step=5, key="n_lote2")
         if incluir_lote2
         else 0
     )
-    n_usuarios = st.slider("Usuarios en catálogo maestro", min_value=6, max_value=40, value=12)
+    n_usuarios = st.slider("Usuarios en catálogo maestro", min_value=6, max_value=40, key="n_usuarios")
     porcentaje_error = st.slider(
         "Porcentaje de error por lote (%)",
         min_value=0,
         max_value=50,
-        value=20,
         step=5,
+        key="porcentaje_error",
     )
 
     st.divider()
-    st.markdown("### Formatos de Descarga")
+    st.markdown("### Formatos y Entrega")
 
-    formato_prestamos = st.selectbox("Formato de Préstamos (L001/L002)", FORMATOS_SOPORTADOS, index=0)
-    formato_recursos = st.selectbox("Formato de Catálogo de Recursos", FORMATOS_SOPORTADOS, index=2)
-    formato_usuarios = st.selectbox("Formato de Usuarios", FORMATOS_SOPORTADOS, index=5)
+    formato_prestamos = st.selectbox("Formato de Préstamos (L001/L002)", FORMATOS_SOPORTADOS, key="formato_prestamos")
+    formato_recursos = st.selectbox("Formato de Catálogo de Recursos", FORMATOS_SOPORTADOS, key="formato_recursos")
+    formato_usuarios = st.selectbox("Formato de Usuarios", FORMATOS_SOPORTADOS, key="formato_usuarios")
 
     delimitador_csv = ","
     if "CSV" in (formato_prestamos, formato_recursos, formato_usuarios):
@@ -301,12 +425,22 @@ with st.sidebar:
     error_critico = st.selectbox(
         "Archivo de fallo crítico (código salida 2)",
         options=["Ninguno"] + list(ERRORES_CRITICOS_ARCHIVO.keys()),
-        index=1,
+        key="error_critico",
         help="Agrega un archivo dañado aparte para evaluar la detención controlada del pipeline.",
     )
 
+    incluir_guia_en_zip = st.checkbox("Incluir Hoja Guía Práctica 1 en el .zip", value=True)
+    incluir_leeme_en_zip = st.checkbox("Incluir LEEME_ESCENARIO.txt en el .zip", value=True)
+
+    with st.expander("Firmas de la Hoja Guía (opcional)"):
+        elaborado_por = st.text_input("Elaborado por", value="Jhoel Beltrán")
+        revisado_por = st.text_input(
+            "Revisado por",
+            value="Ing. J. A. Estrada Jiménez. – Profesor de la Asignatura de Almacenamiento y Procesamiento de Datos.",
+        )
+
 # ==============================================================================
-# GENERACIÓN DEL ESCENARIO EN MEMORIA
+# GENERACIÓN DEL ESCENARIO, HOJA GUÍA, ZIP Y SOLUCIONARIO EN MEMORIA
 # ==============================================================================
 errores_activos = [
     cat for cat in (RECHAZABLES_KEYS + LIMPIABLES_KEYS) if st.session_state.get(f"err_{cat}", False)
@@ -331,6 +465,27 @@ formatos_usados = {
     "usuarios": formato_usuarios,
 }
 
+# Primera pasada rápida para conocer los nombres exactos de los archivos generados
+_, archivos_base, info_critico = construir_zip_estudiantes(
+    escenario=escenario,
+    formato_prestamos=formato_prestamos,
+    formato_recursos=formato_recursos,
+    formato_usuarios=formato_usuarios,
+    delimitador_csv=delimitador_csv,
+    error_critico=error_critico,
+    incluir_leeme=incluir_leeme_en_zip,
+)
+
+nombre_guia_pdf = f"Practica_1_APD_{meta['periodo']}.pdf"
+guia_pdf_bytes = generar_pdf_hoja_guia(
+    escenario=escenario,
+    archivos_paquete=archivos_base,
+    formatos_usados=formatos_usados,
+    info_critico=info_critico,
+    elaborado_por=elaborado_por,
+    revisado_por=revisado_por,
+)
+
 zip_bytes, archivos_paquete, info_critico = construir_zip_estudiantes(
     escenario=escenario,
     formato_prestamos=formato_prestamos,
@@ -338,9 +493,11 @@ zip_bytes, archivos_paquete, info_critico = construir_zip_estudiantes(
     formato_usuarios=formato_usuarios,
     delimitador_csv=delimitador_csv,
     error_critico=error_critico,
+    incluir_leeme=incluir_leeme_en_zip,
+    hoja_guia_pdf=(nombre_guia_pdf, guia_pdf_bytes) if incluir_guia_en_zip else None,
 )
 
-pdf_bytes = generar_pdf_solucionario(
+pdf_solucionario_bytes = generar_pdf_solucionario(
     escenario=escenario,
     archivos_paquete=archivos_paquete,
     info_critico=info_critico,
@@ -436,7 +593,7 @@ st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
 # PESTAÑAS PRINCIPALES
 # ==============================================================================
 tab_descargas, tab_errores, tab_preview = st.tabs([
-    "Descargas (Estudiante y Docente)",
+    "Descargas (Estudiante, Guía y Docente)",
     "Catálogo de Errores (<= 2 palabras)",
     "Vista Previa de Datos y Mapa de Errores",
 ])
@@ -451,8 +608,8 @@ with tab_descargas:
     with col_est:
         st.markdown(
             """<div class="download-panel">
-                <h4>1. Paquete de Datos para Estudiantes (.zip)</h4>
-                <p>Contiene únicamente las fuentes de entrada configuradas, sin pistas ni etiquetas de error, listo para subir al aula virtual o ejecutar en el pipeline.</p>
+                <h4>1. Material para Estudiantes (.zip + Hoja Guía)</h4>
+                <p>Incluye únicamente los archivos de datos configurados, el archivo LEEME y la Hoja Guía Práctica N° 1 con los nombres exactos de los archivos actuales (sin pistas de errores).</p>
             </div>""",
             unsafe_allow_html=True,
         )
@@ -464,11 +621,18 @@ with tab_descargas:
             type="primary",
             use_container_width=True,
         )
-        st.markdown("**Archivos incluidos en el paquete:**")
+        st.download_button(
+            label="Descargar Hoja Guía — Práctica N° 1 (.pdf)",
+            data=guia_pdf_bytes,
+            file_name=nombre_guia_pdf,
+            mime="application/pdf",
+            use_container_width=True,
+        )
+        st.markdown("**Archivos incluidos en el paquete `.zip`:**")
         for arch in archivos_paquete:
             st.markdown(f"- `{arch}`")
 
-        with st.expander("Descargar archivos individuales por separado"):
+        with st.expander("Descargar archivos de datos individuales por separado"):
             for nombre_lote, filas in escenario["lotes"].items():
                 data_l, ext_l = exportar_tabla(filas, f"prestamos_{nombre_lote}", formato_prestamos, delimitador_csv)
                 st.download_button(
@@ -499,13 +663,13 @@ with tab_descargas:
         st.markdown(
             """<div class="download-panel">
                 <h4>2. Guía Solucionario para el Docente (.pdf)</h4>
-                <p>Documento institucional EPN con totales esperados en PostgreSQL, conteo por categoría (GROUP BY), ubicación exacta de cada error (lote, fila, valor y causa) y lista de actualizaciones UPSERT.</p>
+                <p>Documento institucional EPN con totales esperados en PostgreSQL, conteo por categoría (GROUP BY), ubicación exacta de cada error, lista UPSERT y las 3 consultas SQL de calificación.</p>
             </div>""",
             unsafe_allow_html=True,
         )
         st.download_button(
             label="Descargar PDF Solucionario Docente (.pdf)",
-            data=pdf_bytes,
+            data=pdf_solucionario_bytes,
             file_name=f"{nombre_base}_Solucionario_Docente.pdf",
             mime="application/pdf",
             type="primary",
@@ -529,6 +693,23 @@ with tab_descargas:
             st.warning(
                 f"Prueba crítica activa: `{info_critico['archivo']}` ({info_critico['tipo']}). "
                 "Debe detener el pipeline con código de salida 2."
+            )
+
+        with st.expander("Consultas SQL de calificación rápida (pgAdmin 4)"):
+            st.code(
+                f"-- 1. Total consolidado (esperado: {meta['total_bd_limpio']})\n"
+                "SELECT COUNT(*) AS total_prestamos FROM prestamos;\n\n"
+                f"-- 2. Distribución por estado (esperado: {meta['activos_finales']} Activo, {meta['devueltos_finales']} Devuelto)\n"
+                "SELECT estado, COUNT(*) AS cantidad\n"
+                "FROM prestamos\n"
+                "GROUP BY estado\n"
+                "ORDER BY estado;\n\n"
+                "-- 3. Rechazos en cuarentena por categoría\n"
+                "SELECT causa_rechazo, COUNT(*) AS cantidad\n"
+                "FROM cuarentena\n"
+                "GROUP BY causa_rechazo\n"
+                "ORDER BY cantidad DESC, causa_rechazo;",
+                language="sql",
             )
 
 # ------------------------------------------------------------------------------
@@ -612,16 +793,33 @@ with tab_preview:
             st.info("Este escenario no contiene errores inyectados.")
 
     elif vista == "Préstamos L001":
+        st.markdown(
+            """<div class="leyenda-colores">
+                <span class="leyenda-chip"><span class="leyenda-dot" style="background:#FEE2E2;"></span> Error Rechazable (Cuarentena)</span>
+                <span class="leyenda-chip"><span class="leyenda-dot" style="background:#FEF3C7;"></span> Error Limpiable (Transformación)</span>
+                <span class="leyenda-chip"><span class="leyenda-dot" style="background:#FFFFFF;"></span> Registro válido</span>
+            </div>""",
+            unsafe_allow_html=True,
+        )
         df_l1 = pd.DataFrame(escenario["lotes"]["L001"])
         df_l1.index = range(2, len(df_l1) + 2)
         df_l1.index.name = "Fila CSV"
-        st.dataframe(df_l1, use_container_width=True)
+        st.dataframe(_estilizar_tabla_lote(df_l1, "L001", escenario), use_container_width=True)
 
     elif vista == "Préstamos L002":
+        st.markdown(
+            """<div class="leyenda-colores">
+                <span class="leyenda-chip"><span class="leyenda-dot" style="background:#DBEAFE;"></span> Actualización UPSERT (Activo → Devuelto)</span>
+                <span class="leyenda-chip"><span class="leyenda-dot" style="background:#FEE2E2;"></span> Error Rechazable (Cuarentena)</span>
+                <span class="leyenda-chip"><span class="leyenda-dot" style="background:#FEF3C7;"></span> Error Limpiable (Transformación)</span>
+                <span class="leyenda-chip"><span class="leyenda-dot" style="background:#FFFFFF;"></span> Registro válido nuevo</span>
+            </div>""",
+            unsafe_allow_html=True,
+        )
         df_l2 = pd.DataFrame(escenario["lotes"]["L002"])
         df_l2.index = range(2, len(df_l2) + 2)
         df_l2.index.name = "Fila CSV"
-        st.dataframe(df_l2, use_container_width=True)
+        st.dataframe(_estilizar_tabla_lote(df_l2, "L002", escenario), use_container_width=True)
 
     elif vista == "Actualizaciones UPSERT":
         if escenario["actualizaciones_upsert"]:
@@ -633,4 +831,7 @@ with tab_preview:
         st.dataframe(pd.DataFrame(escenario["recursos"]), hide_index=True, use_container_width=True)
 
     elif vista == "Tabla de Usuarios":
-        st.dataframe(pd.DataFrame(escenario["usuarios"]), hide_index=True, use_container_width=True)
+        df_u = pd.DataFrame(escenario["usuarios"])
+        df_u.index = range(2, len(df_u) + 2)
+        df_u.index.name = "Fila"
+        st.dataframe(_estilizar_tabla_usuarios(df_u, escenario), use_container_width=True)
