@@ -1,0 +1,67 @@
+{
+  "tic1_practica_1": {
+    "id": "tic1_practica_1",
+    "componente": "Componente 1 (TIC 1) — Procesamiento y Calidad de Datos",
+    "numero": "1",
+    "nombre_selector": "Práctica N° 1 — Ingesta, Calidad, Trazabilidad y UPSERT",
+    "laboratorio_titulo": "LABORATORIO DE ALMACENAMIENTO Y PROCESAMIENTO DE DATOS",
+    "laboratorio_encabezado": "Laboratorio de Almacenamiento y Procesamiento de Datos",
+    "tema": "INGESTA, VALIDACIÓN DE CALIDAD, TRAZABILIDAD E INTEGRACIÓN MULTIFUENTE DE DATOS EN POSTGRESQL (Parte 1 y 2)",
+    "objetivos": [
+      "Configurar el esquema relacional en PostgreSQL y estructurar la zona de respaldo inmutable (<i>raw</i>), la tabla operativa de préstamos, el registro de auditoría y la tabla de cuarentena.",
+      "Implementar un flujo de ingesta y validación en Python que integre múltiples fuentes de datos, haga cumplir las reglas de negocio y clasifique los registros rechazados mediante categorías de máximo dos palabras.",
+      "Aplicar cargas incrementales mediante operaciones <i>UPSERT</i>, verificar la idempotencia ante reejecuciones y controlar la detención del proceso mediante códigos de salida estándar."
+    ],
+    "materiales_base": [
+      "Computador con al menos 8 GB de RAM y Python 3.10 o superior",
+      "PostgreSQL 15+ y herramienta cliente pgAdmin 4",
+      "Librerías de Python para lectura de datos y conexión SQL (pandas, psycopg2/psycopg, openpyxl)"
+    ],
+    "incluir_archivos_paquete_en_materiales": true,
+    "procedimiento": [
+      {
+        "titulo": "Procedimiento parte 1 (Preparación, respaldo inmutable e ingesta inicial):",
+        "pasos": [
+          "Descomprimir el paquete del escenario correspondiente al <b>{dominio_nombre}</b> (período {periodo}) y revisar las reglas de negocio detalladas en <b>LEEME_ESCENARIO.txt</b>.",
+          "Crear la base de datos en PostgreSQL y definir las tablas necesarias para el flujo: <b>usuarios</b>, <b>prestamos</b> (con clave primaria en <i>id_prestamo</i>), <b>cuarentena</b> (incluyendo lote, registro original y <i>causa_rechazo</i>) y <b>auditoria_cargas</b>.",
+          "Cargar la fuente maestra de usuarios desde el archivo <b>{arch_usr}</b> en PostgreSQL y leer el catálogo oficial de recursos desde <b>{arch_rec}</b>, identificando los equipos en estado <i>Disponible</i> frente a los de <i>Mantenimiento</i> o <i>Baja</i>.",
+          "Implementar un script en Python parametrizable por consola que, antes de cualquier transformación, respalde una copia intacta de <b>{arch_l1}</b> dentro de la carpeta <i>raw/L001/</i> para garantizar trazabilidad.",
+          "Procesar el lote inicial <b>{arch_l1}</b> validando la estructura obligatoria del archivo y aplicando las reglas de calidad sobre cada fila: completitud de campos obligatorios, unicidad de <i>id_prestamo</i>, fechas válidas dentro del período ({rango_semestre}), coherencia temporal y de estado (<i>Activo</i> sin fecha de devolución; <i>Devuelto</i> con fecha de devolución), integridad referencial contra usuarios y catálogo, y la <b>regla de disponibilidad</b> (un equipo que figura como <i>Activo</i> no puede volver a prestarse hasta ser devuelto).",
+          "Insertar únicamente los registros válidos en la tabla <b>prestamos</b>, aislar los registros inválidos en <b>cuarentena</b> etiquetando la causa en máximo dos palabras (ej. <i>Campo vacío</i>, <i>Fecha inválida</i>, <i>Recurso inexistente</i>, <i>Doble préstamo</i>) y registrar el resumen de la ejecución en <b>auditoria_cargas</b> retornando código de salida <b>0</b>."
+        ]
+      },
+      {
+        "titulo": "Procedimiento parte 2 (Carga incremental UPSERT, idempotencia y manejo de fallos):",
+        "pasos": [
+          "{paso_lote2_dinamico}",
+          "Verificar la <b>idempotencia</b> del proceso volviendo a ejecutar el script con el mismo lote (<b>{arch_idempotencia}</b>) y comprobando que el lote repetido sea omitido de forma controlada (estado <i>OMITIDO</i>, código de salida <b>0</b>), manteniendo exactamente cero duplicados tanto en <b>prestamos</b> como en <b>cuarentena</b>.",
+          "{paso_critico_dinamico}",
+          "Comprobar los resultados finales en pgAdmin 4 ejecutando consultas SQL de verificación: conteo total de registros consolidados en <b>prestamos</b>, distribución por estado (<i>Activo</i> vs. <i>Devuelto</i>), historial en <b>auditoria_cargas</b> y agrupación en <b>cuarentena</b> por <i>causa_rechazo</i>."
+        ]
+      }
+    ],
+    "informe": [
+      "Presentar la arquitectura del flujo implementado (zona <i>raw</i>, validación, cuarentena, carga y auditoría) junto con las evidencias de ejecución en consola para cada lote procesado y la prueba de idempotencia.",
+      "Incluir capturas y tablas de resultados obtenidas en pgAdmin 4: total de préstamos válidos consolidados, distribución por estado, resumen de errores en <b>cuarentena</b> agrupados por categoría (máximo dos palabras), detalle de las actualizaciones <i>UPSERT</i> aplicadas y evidencia del código de salida <b>2</b> ante el fallo crítico.",
+      "Conclusiones y recomendaciones."
+    ],
+    "referencias": [
+      "J. Reis y M. Housley, <i>Fundamentals of Data Engineering: Plan and Build Robust Data Systems</i>, 1.ª ed. Sebastopol, CA: O'Reilly Media, 2022.",
+      "\"PostgreSQL Documentation – INSERT (ON CONFLICT / UPSERT)\". The PostgreSQL Global Development Group. [En línea]. Disponible: https://www.postgresql.org/docs/current/sql-insert.html"
+    ],
+    "elaborado_por": "Jhoel Beltrán",
+    "revisado_por": "Ing. J. A. Estrada Jiménez. – Profesor de la Asignatura de Almacenamiento y Procesamiento de Datos.",
+    "perfil_defecto": {
+      "n_lote1": 30,
+      "incluir_lote2": true,
+      "n_lote2": 20,
+      "n_usuarios": 12,
+      "porcentaje_error": 20,
+      "formato_prestamos": "CSV",
+      "formato_recursos": "JSON",
+      "formato_usuarios": "SQL",
+      "error_critico": "Columna faltante",
+      "modo_errores": "rechazables"
+    }
+  }
+}

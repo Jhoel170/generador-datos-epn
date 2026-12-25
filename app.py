@@ -13,179 +13,168 @@ from generador import (
     exportar_tabla,
     generar_escenario,
 )
-from hoja_guia import generar_pdf_hoja_guia
+from hoja_guia import cargar_practicas, generar_pdf_hoja_guia
 from reporte_pdf import generar_pdf_solucionario
 
 # ==============================================================================
-# CONFIGURACIÓN DE PÁGINA Y ESTILO INSTITUCIONAL EPN (SOBRIO / ACADÉMICO)
+# CONFIGURACIÓN DE PÁGINA — DISEÑO FORMAL INSTITUCIONAL (EPN / FIEE / DETRI)
 # ==============================================================================
 st.set_page_config(
-    page_title="Generador de Datos de Laboratorio — EPN / DETRI",
+    page_title="Sistema de Generación de Escenarios de Laboratorio — EPN / DETRI",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-CSS_EPN = """
+CSS_FORMAL_EPN = """
 <style>
     html, body, [class*="css"] {
-        font-family: "Segoe UI", "Calibri", Arial, sans-serif;
-        color: #1E293B;
+        font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+        color: #1F2937;
     }
     .block-container {
-        padding-top: 1.4rem;
+        padding-top: 1.25rem;
         padding-bottom: 2.2rem;
-        max-width: 1220px;
+        max-width: 1180px;
     }
 
-    /* Encabezado institucional EPN */
-    .epn-header {
+    /* Membrete universitario sobrio (coherente con documentos oficiales DETRI) */
+    .epn-banner {
         display: flex;
         align-items: center;
         justify-content: space-between;
         background-color: #FFFFFF;
-        border: 1px solid #CBD5E1;
-        border-top: 5px solid #0B2D5C;
-        border-radius: 4px;
-        padding: 16px 22px;
-        margin-bottom: 18px;
+        border-bottom: 2px solid #0B2D5C;
+        padding: 8px 4px 14px 4px;
+        margin-bottom: 16px;
     }
-    .epn-header-left {
+    .epn-banner-left {
         display: flex;
         align-items: center;
-        gap: 18px;
+        gap: 16px;
     }
-    .epn-crest-box {
-        width: 64px;
-        height: 64px;
-        background-color: #0B2D5C;
-        color: #FFFFFF;
-        border-radius: 4px;
+    .epn-logo-img {
+        width: 62px;
+        height: 62px;
+        object-fit: contain;
+        flex-shrink: 0;
+    }
+    .epn-logo-fallback {
+        width: 58px;
+        height: 58px;
+        border: 1.5px solid #0B2D5C;
+        color: #0B2D5C;
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
+        font-family: Georgia, "Times New Roman", serif;
         font-weight: 700;
         flex-shrink: 0;
-        border-bottom: 3px solid #B48A1E;
     }
-    .epn-crest-box .epn-sigla {
-        font-size: 20px;
-        line-height: 1.05;
-        letter-spacing: 1px;
-    }
-    .epn-crest-box .epn-sub {
-        font-size: 9px;
-        color: #CBD5E1;
-        letter-spacing: 0.6px;
-        margin-top: 2px;
-    }
-    .epn-crest-img {
-        width: 66px;
-        height: 66px;
-        object-fit: contain;
-        flex-shrink: 0;
-    }
-    .epn-titles .epn-uni {
+    .epn-inst-name {
+        font-family: Georgia, "Times New Roman", serif;
         font-size: 18px;
         font-weight: 700;
         color: #0B2D5C;
-        letter-spacing: 0.3px;
+        letter-spacing: 0.4px;
         margin: 0;
+        line-height: 1.2;
     }
-    .epn-titles .epn-fac {
+    .epn-fac-name {
         font-size: 13px;
         font-weight: 600;
-        color: #1E4E8C;
+        color: #334155;
         margin: 2px 0 0 0;
     }
-    .epn-titles .epn-mat {
+    .epn-course-name {
         font-size: 12.5px;
         color: #475569;
-        margin: 3px 0 0 0;
+        margin: 2px 0 0 0;
     }
-    .epn-header-right {
+    .epn-banner-right {
         text-align: right;
-        border-left: 1px solid #E2E8F0;
         padding-left: 18px;
-        min-width: 190px;
+        border-left: 1px solid #CBD5E1;
+        min-width: 210px;
     }
-    .epn-tag-label {
-        font-size: 10.5px;
-        text-transform: uppercase;
-        letter-spacing: 0.6px;
-        color: #64748B;
-        font-weight: 600;
-    }
-    .epn-tag-val {
-        font-size: 16px;
-        font-weight: 700;
-        color: #0B2D5C;
-        margin-top: 2px;
-    }
-    .epn-tag-seed {
-        font-size: 11px;
-        font-family: Consolas, monospace;
+    .epn-meta-row {
+        font-size: 12px;
         color: #475569;
-        margin-top: 4px;
+        line-height: 1.55;
+    }
+    .epn-meta-row strong {
+        color: #0F172A;
+    }
+    .epn-meta-mono {
+        font-family: Consolas, "Courier New", monospace;
+        font-size: 11.5px;
+        color: #334155;
     }
 
-    /* Tarjetas de métricas sobrias */
-    .kpi-card {
-        background-color: #F8FAFC;
+    /* Franja de resumen técnico (uniforme, sin colores llamativos) */
+    .summary-strip {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
         border: 1px solid #CBD5E1;
-        border-left: 4px solid #0B2D5C;
-        border-radius: 4px;
-        padding: 12px 14px;
-        height: 100%;
+        background-color: #F8FAFC;
+        margin-bottom: 18px;
     }
-    .kpi-card.warn { border-left-color: #B45309; }
-    .kpi-card.ok   { border-left-color: #15803D; }
-    .kpi-card.info { border-left-color: #1E4E8C; }
-    .kpi-label {
-        font-size: 11.5px;
+    .summary-cell {
+        padding: 11px 14px;
+        border-right: 1px solid #CBD5E1;
+    }
+    .summary-cell:last-child {
+        border-right: none;
+    }
+    .summary-label {
+        font-size: 11px;
         text-transform: uppercase;
-        letter-spacing: 0.4px;
+        letter-spacing: 0.5px;
         color: #475569;
         font-weight: 600;
     }
-    .kpi-value {
-        font-size: 22px;
+    .summary-value {
+        font-size: 20px;
         font-weight: 700;
-        color: #0F172A;
-        margin: 3px 0 2px 0;
+        color: #0B2D5C;
+        margin: 2px 0;
     }
-    .kpi-detail {
+    .summary-sub {
         font-size: 12px;
         color: #64748B;
     }
 
-    /* Paneles de descarga */
-    .download-panel {
+    /* Secciones de descarga sobrias */
+    .section-box {
         background-color: #FFFFFF;
         border: 1px solid #CBD5E1;
-        border-radius: 4px;
-        padding: 15px 18px;
+        border-top: 3px solid #0B2D5C;
+        padding: 14px 16px;
         margin-bottom: 12px;
     }
-    .download-panel h4 {
+    .section-box h4 {
         color: #0B2D5C;
-        margin: 0 0 6px 0;
-        font-size: 15px;
+        font-size: 14.5px;
+        font-weight: 700;
+        margin: 0 0 5px 0;
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
     }
-    .download-panel p {
+    .section-box p {
         color: #475569;
         font-size: 13px;
-        margin: 0 0 6px 0;
+        margin: 0;
+        line-height: 1.45;
     }
 
-    /* Leyenda discreta de colores en vista previa */
+    /* Leyenda discreta de vista previa */
     .leyenda-colores {
         display: flex;
         flex-wrap: wrap;
-        gap: 14px;
-        font-size: 12.5px;
+        gap: 16px;
+        font-size: 12px;
         color: #334155;
-        margin: 4px 0 10px 0;
+        margin: 4px 0 8px 0;
     }
     .leyenda-chip {
         display: inline-flex;
@@ -193,31 +182,60 @@ CSS_EPN = """
         gap: 6px;
     }
     .leyenda-dot {
-        width: 12px;
-        height: 12px;
-        border-radius: 2px;
-        border: 1px solid #CBD5E1;
+        width: 11px;
+        height: 11px;
+        border: 1px solid #94A3B8;
         display: inline-block;
     }
 
-    /* Barra lateral institucional */
+    /* Barra lateral limpia */
     section[data-testid="stSidebar"] {
         background-color: #F8FAFC;
         border-right: 1px solid #CBD5E1;
     }
-    section[data-testid="stSidebar"] h2, section[data-testid="stSidebar"] h3 {
+    section[data-testid="stSidebar"] h3 {
         color: #0B2D5C;
+        font-size: 13.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        border-bottom: 1px solid #E2E8F0;
+        padding-bottom: 4px;
+        margin-top: 8px;
+    }
+
+    /* Botones con bordes rectos más formales */
+    .stButton > button, .stDownloadButton > button {
+        border-radius: 3px;
+        font-weight: 600;
     }
 
     #MainMenu { visibility: hidden; }
     footer { visibility: hidden; }
+
+    @media (max-width: 900px) {
+        .epn-banner { flex-direction: column; align-items: flex-start; gap: 10px; }
+        .epn-banner-right { text-align: left; border-left: none; padding-left: 0; }
+        .summary-strip { grid-template-columns: repeat(2, 1fr); }
+    }
 </style>
 """
-st.markdown(CSS_EPN, unsafe_allow_html=True)
+st.markdown(CSS_FORMAL_EPN, unsafe_allow_html=True)
 
 # ==============================================================================
-# ESTADO INICIAL DE CONTROLES Y PERFILES RÁPIDOS
+# CARGA DE CATÁLOGOS EXTERNOS (DOMINIOS TI Y PRÁCTICAS MODULARES)
 # ==============================================================================
+dominios = cargar_dominios()
+claves_dominios = list(dominios.keys())
+
+practicas = cargar_practicas()
+claves_practicas = list(practicas.keys())
+
+componentes_disponibles = []
+for p in practicas.values():
+    comp = p.get("componente", "Componente 1 (TIC 1)")
+    if comp not in componentes_disponibles:
+        componentes_disponibles.append(comp)
+
 RECHAZABLES_KEYS = [k for k, v in CATALOGO_ERRORES.items() if v["grupo"] == "Rechazable"]
 LIMPIABLES_KEYS = [k for k, v in CATALOGO_ERRORES.items() if v["grupo"] == "Limpiable"]
 
@@ -231,22 +249,6 @@ BASICOS_SET = {
     "Estado incoherente",
     "Fecha incoherente",
 }
-
-st.session_state.setdefault("perfil_practica", "Práctica 1 completa (Etapas 1 y 2)")
-st.session_state.setdefault("n_lote1", 30)
-st.session_state.setdefault("incluir_lote2", True)
-st.session_state.setdefault("n_lote2", 20)
-st.session_state.setdefault("n_usuarios", 12)
-st.session_state.setdefault("porcentaje_error", 20)
-st.session_state.setdefault("formato_prestamos", "CSV")
-st.session_state.setdefault("formato_recursos", "JSON")
-st.session_state.setdefault("formato_usuarios", "SQL")
-st.session_state.setdefault("error_critico", "Columna faltante")
-
-for cat in RECHAZABLES_KEYS:
-    st.session_state.setdefault(f"err_{cat}", True)
-for cat in LIMPIABLES_KEYS:
-    st.session_state.setdefault(f"err_{cat}", False)
 
 
 def _aplicar_perfil_errores(modo: str):
@@ -266,20 +268,31 @@ def _aplicar_perfil_errores(modo: str):
             st.session_state[f"err_{c}"] = False
 
 
-def _al_cambiar_perfil_practica():
-    perfil = st.session_state["perfil_practica"]
-    if perfil == "Práctica 1 completa (Etapas 1 y 2)":
-        st.session_state["n_lote1"] = 30
-        st.session_state["incluir_lote2"] = True
-        st.session_state["n_lote2"] = 20
-        st.session_state["n_usuarios"] = 12
-        st.session_state["porcentaje_error"] = 20
-        st.session_state["formato_prestamos"] = "CSV"
-        st.session_state["formato_recursos"] = "JSON"
-        st.session_state["formato_usuarios"] = "SQL"
-        st.session_state["error_critico"] = "Columna faltante"
-        _aplicar_perfil_errores("rechazables")
-    elif perfil == "Práctica inicial (1 lote, errores básicos)":
+def _aplicar_configuracion_practica(practica_key: str):
+    prac = practicas[practica_key]
+    cfg = prac.get("perfil_defecto", {})
+    st.session_state["n_lote1"] = int(cfg.get("n_lote1", 30))
+    st.session_state["incluir_lote2"] = bool(cfg.get("incluir_lote2", True))
+    st.session_state["n_lote2"] = int(cfg.get("n_lote2", 20))
+    st.session_state["n_usuarios"] = int(cfg.get("n_usuarios", 12))
+    st.session_state["porcentaje_error"] = int(cfg.get("porcentaje_error", 20))
+    st.session_state["formato_prestamos"] = cfg.get("formato_prestamos", "CSV")
+    st.session_state["formato_recursos"] = cfg.get("formato_recursos", "JSON")
+    st.session_state["formato_usuarios"] = cfg.get("formato_usuarios", "SQL")
+    st.session_state["error_critico"] = cfg.get("error_critico", "Columna faltante")
+    st.session_state["elaborado_por"] = prac.get("elaborado_por", "Jhoel Beltrán")
+    st.session_state["revisado_por"] = prac.get(
+        "revisado_por",
+        "Ing. J. A. Estrada Jiménez. – Profesor de la Asignatura de Almacenamiento y Procesamiento de Datos.",
+    )
+    _aplicar_perfil_errores(cfg.get("modo_errores", "rechazables"))
+
+
+def _al_cambiar_modo_rapido():
+    modo = st.session_state["modo_config"]
+    if modo == "Estándar de la práctica":
+        _aplicar_configuracion_practica(st.session_state["practica_key"])
+    elif modo == "Solo lote inicial (básico)":
         st.session_state["n_lote1"] = 30
         st.session_state["incluir_lote2"] = False
         st.session_state["n_lote2"] = 20
@@ -290,7 +303,7 @@ def _al_cambiar_perfil_practica():
         st.session_state["formato_usuarios"] = "SQL"
         st.session_state["error_critico"] = "Ninguno"
         _aplicar_perfil_errores("basicos")
-    elif perfil == "Práctica avanzada (Multiformato + Limpieza)":
+    elif modo == "Avanzado (multiformato y limpieza)":
         st.session_state["n_lote1"] = 40
         st.session_state["incluir_lote2"] = True
         st.session_state["n_lote2"] = 25
@@ -303,8 +316,18 @@ def _al_cambiar_perfil_practica():
         _aplicar_perfil_errores("todos")
 
 
+# Inicializar estado una sola vez al arrancar la sesión
+if "inicializado" not in st.session_state:
+    primera_clave = claves_practicas[0]
+    st.session_state["componente_sel"] = componentes_disponibles[0]
+    st.session_state["practica_key"] = primera_clave
+    st.session_state["modo_config"] = "Estándar de la práctica"
+    _aplicar_configuracion_practica(primera_clave)
+    st.session_state["inicializado"] = True
+
+
 def _estilizar_tabla_lote(df: pd.DataFrame, lote_nombre: str, escenario_data: dict):
-    """Resalta filas en colores suaves: rojo (Rechazable), amarillo (Limpiable), azul (UPSERT)."""
+    """Resalta filas con tonos pastel sobrios: rojo (Rechazable), amarillo (Limpiable), azul (UPSERT)."""
     mapa_fila_grupo = {
         e["fila"]: e["grupo"]
         for e in escenario_data["mapa_errores"]
@@ -317,14 +340,13 @@ def _estilizar_tabla_lote(df: pd.DataFrame, lote_nombre: str, escenario_data: di
     )
 
     def _color_fila(row):
-        num_fila = row.name
-        grupo = mapa_fila_grupo.get(num_fila)
+        grupo = mapa_fila_grupo.get(row.name)
         if grupo == "Rechazable":
-            return ["background-color: #FEE2E2; color: #7F1D1D"] * len(row)
+            return ["background-color: #FDF2F2; color: #7F1D1D"] * len(row)
         if grupo == "Limpiable":
-            return ["background-color: #FEF3C7; color: #78350F"] * len(row)
+            return ["background-color: #FEFCE8; color: #713F12"] * len(row)
         if row.get("id_prestamo") in ids_upsert:
-            return ["background-color: #DBEAFE; color: #1E3A8A"] * len(row)
+            return ["background-color: #EFF6FF; color: #1E3A8A"] * len(row)
         return [""] * len(row)
 
     return df.style.apply(_color_fila, axis=1)
@@ -337,58 +359,70 @@ def _estilizar_tabla_usuarios(df: pd.DataFrame, escenario_data: dict):
 
     def _color_fila(row):
         if row.name in filas_err:
-            return ["background-color: #FEF3C7; color: #78350F"] * len(row)
+            return ["background-color: #FEFCE8; color: #713F12"] * len(row)
         return [""] * len(row)
 
     return df.style.apply(_color_fila, axis=1)
 
 
 # ==============================================================================
-# CARGA DE DOMINIOS TI
-# ==============================================================================
-dominios = cargar_dominios()
-claves_dominios = list(dominios.keys())
-
-# ==============================================================================
-# BARRA LATERAL: CONFIGURACIÓN DEL ESCENARIO
+# BARRA LATERAL: PARÁMETROS DEL LABORATORIO
 # ==============================================================================
 with st.sidebar:
-    st.markdown("### Configuración del Escenario")
+    st.markdown("### 1. Práctica y Escenario")
+
+    if len(componentes_disponibles) > 1:
+        comp_sel = st.selectbox("Componente académico", options=componentes_disponibles, key="componente_sel")
+        practicas_filtradas = [k for k, v in practicas.items() if v.get("componente") == comp_sel]
+    else:
+        st.caption(componentes_disponibles[0])
+        practicas_filtradas = claves_practicas
+
+    if st.session_state["practica_key"] not in practicas_filtradas:
+        st.session_state["practica_key"] = practicas_filtradas[0]
+        _aplicar_configuracion_practica(practicas_filtradas[0])
+
+    practica_key = st.selectbox(
+        "Guía de práctica",
+        options=practicas_filtradas,
+        format_func=lambda k: practicas[k]["nombre_selector"],
+        key="practica_key",
+        on_change=lambda: _aplicar_configuracion_practica(st.session_state["practica_key"]),
+    )
+    practica_actual = practicas[practica_key]
 
     st.selectbox(
-        "Perfil rápido de práctica",
+        "Perfil de dificultad",
         options=[
-            "Práctica 1 completa (Etapas 1 y 2)",
-            "Práctica inicial (1 lote, errores básicos)",
-            "Práctica avanzada (Multiformato + Limpieza)",
+            "Estándar de la práctica",
+            "Solo lote inicial (básico)",
+            "Avanzado (multiformato y limpieza)",
             "Personalizado",
         ],
-        key="perfil_practica",
-        on_change=_al_cambiar_perfil_practica,
-        help="Aplica una configuración lista en un clic. Luego puede ajustar cualquier parámetro libremente.",
+        key="modo_config",
+        on_change=_al_cambiar_modo_rapido,
     )
 
     periodo = st.text_input(
-        "Periodo académico",
+        "Período académico",
         value="2026-B",
-        help="Formato recomendado: AAAA-A o AAAA-B (ej. 2026-B, 2027-A). Cambia fechas, usuarios y préstamos.",
+        help="Formato AAAA-A o AAAA-B (ej. 2026-B, 2027-A). Determina la semilla y el calendario lectivo.",
     )
     semilla_extra = st.text_input(
         "Paralelo / Variante (opcional)",
         value="",
         placeholder="Ej. GR1, Paralelo A",
-        help="Permite generar datasets distintos para diferentes paralelos dentro del mismo semestre.",
+        help="Permite generar conjuntos distintos por paralelo dentro del mismo período.",
     )
 
     dominio_key = st.selectbox(
-        "Ámbito académico (Laboratorio TI)",
+        "Laboratorio / Ámbito TI",
         options=claves_dominios,
         format_func=lambda k: dominios[k]["nombre"],
     )
     st.caption(dominios[dominio_key]["descripcion"])
 
-    st.divider()
-    st.markdown("### Volumen y Calidad")
+    st.markdown("### 2. Volumen y Calidad")
 
     n_lote1 = st.number_input("Registros en Lote L001", min_value=10, max_value=500, step=5, key="n_lote1")
     incluir_lote2 = st.checkbox("Incluir Lote L002 (actualizaciones UPSERT)", key="incluir_lote2")
@@ -406,41 +440,36 @@ with st.sidebar:
         key="porcentaje_error",
     )
 
-    st.divider()
-    st.markdown("### Formatos y Entrega")
+    st.markdown("### 3. Formatos y Entregables")
 
-    formato_prestamos = st.selectbox("Formato de Préstamos (L001/L002)", FORMATOS_SOPORTADOS, key="formato_prestamos")
-    formato_recursos = st.selectbox("Formato de Catálogo de Recursos", FORMATOS_SOPORTADOS, key="formato_recursos")
-    formato_usuarios = st.selectbox("Formato de Usuarios", FORMATOS_SOPORTADOS, key="formato_usuarios")
+    formato_prestamos = st.selectbox("Préstamos (L001 / L002)", FORMATOS_SOPORTADOS, key="formato_prestamos")
+    formato_recursos = st.selectbox("Catálogo de recursos", FORMATOS_SOPORTADOS, key="formato_recursos")
+    formato_usuarios = st.selectbox("Tabla maestra de usuarios", FORMATOS_SOPORTADOS, key="formato_usuarios")
 
     delimitador_csv = ","
     if "CSV" in (formato_prestamos, formato_recursos, formato_usuarios):
         delimitador_csv = st.radio(
-            "Delimitador para CSV",
+            "Delimitador CSV",
             options=[",", ";"],
             format_func=lambda x: "Coma (,)" if x == "," else "Punto y coma (;)",
             horizontal=True,
         )
 
     error_critico = st.selectbox(
-        "Archivo de fallo crítico (código salida 2)",
+        "Archivo de fallo crítico (código 2)",
         options=["Ninguno"] + list(ERRORES_CRITICOS_ARCHIVO.keys()),
         key="error_critico",
-        help="Agrega un archivo dañado aparte para evaluar la detención controlada del pipeline.",
     )
 
-    incluir_guia_en_zip = st.checkbox("Incluir Hoja Guía Práctica 1 en el .zip", value=True)
-    incluir_leeme_en_zip = st.checkbox("Incluir LEEME_ESCENARIO.txt en el .zip", value=True)
+    incluir_guia_en_zip = st.checkbox("Adjuntar Hoja Guía en el paquete .zip", value=True)
+    incluir_leeme_en_zip = st.checkbox("Adjuntar LEEME_ESCENARIO.txt en el .zip", value=True)
 
-    with st.expander("Firmas de la Hoja Guía (opcional)"):
-        elaborado_por = st.text_input("Elaborado por", value="Jhoel Beltrán")
-        revisado_por = st.text_input(
-            "Revisado por",
-            value="Ing. J. A. Estrada Jiménez. – Profesor de la Asignatura de Almacenamiento y Procesamiento de Datos.",
-        )
+    with st.expander("Responsables de la Hoja Guía"):
+        elaborado_por = st.text_input("Elaborado por", key="elaborado_por")
+        revisado_por = st.text_input("Revisado por", key="revisado_por")
 
 # ==============================================================================
-# GENERACIÓN DEL ESCENARIO, HOJA GUÍA, ZIP Y SOLUCIONARIO EN MEMORIA
+# MOTOR DE GENERACIÓN (DATOS, HOJA GUÍA DETRI, ZIP Y SOLUCIONARIO DETRI)
 # ==============================================================================
 errores_activos = [
     cat for cat in (RECHAZABLES_KEYS + LIMPIABLES_KEYS) if st.session_state.get(f"err_{cat}", False)
@@ -459,13 +488,14 @@ escenario = generar_escenario(
 )
 
 meta = escenario["metadata"]
+num_prac = str(practica_actual.get("numero", "1"))
 formatos_usados = {
     "prestamos": formato_prestamos,
     "recursos": formato_recursos,
     "usuarios": formato_usuarios,
 }
 
-# Primera pasada rápida para conocer los nombres exactos de los archivos generados
+# Conocer nombres exactos de archivos antes de redactar la Hoja Guía
 _, archivos_base, info_critico = construir_zip_estudiantes(
     escenario=escenario,
     formato_prestamos=formato_prestamos,
@@ -476,11 +506,12 @@ _, archivos_base, info_critico = construir_zip_estudiantes(
     incluir_leeme=incluir_leeme_en_zip,
 )
 
-nombre_guia_pdf = f"Practica_1_APD_{meta['periodo']}.pdf"
+nombre_guia_pdf = f"Practica_{num_prac}_APD_{meta['periodo']}.pdf"
 guia_pdf_bytes = generar_pdf_hoja_guia(
     escenario=escenario,
     archivos_paquete=archivos_base,
     formatos_usados=formatos_usados,
+    practica_key=practica_key,
     info_critico=info_critico,
     elaborado_por=elaborado_por,
     revisado_por=revisado_por,
@@ -502,38 +533,35 @@ pdf_solucionario_bytes = generar_pdf_solucionario(
     archivos_paquete=archivos_paquete,
     info_critico=info_critico,
     formatos_usados=formatos_usados,
+    practica_numero=num_prac,
+    practica_nombre=practica_actual["nombre_selector"],
 )
 
 # ==============================================================================
-# ENCABEZADO INSTITUCIONAL EPN
+# MEMBRETE INSTITUCIONAL EPN — FIEE / DETRI
 # ==============================================================================
 logo_path = Path(__file__).parent / "escudo_epn.png"
 if logo_path.exists():
     b64_logo = base64.b64encode(logo_path.read_bytes()).decode("ascii")
-    crest_html = f'<img src="data:image/png;base64,{b64_logo}" class="epn-crest-img" alt="Escudo EPN" />'
+    logo_html = f'<img src="data:image/png;base64,{b64_logo}" class="epn-logo-img" alt="Escudo EPN" />'
 else:
-    crest_html = (
-        '<div class="epn-crest-box">'
-        '<div class="epn-sigla">EPN</div>'
-        '<div class="epn-sub">FIEE · DETRI</div>'
-        "</div>"
-    )
+    logo_html = '<div class="epn-logo-fallback"><div>EPN</div></div>'
 
 st.markdown(
     f"""
-    <div class="epn-header">
-        <div class="epn-header-left">
-            {crest_html}
-            <div class="epn-titles">
-                <p class="epn-uni">ESCUELA POLITÉCNICA NACIONAL</p>
-                <p class="epn-fac">Facultad de Ingeniería Eléctrica y Electrónica — DETRI · Carrera de Tecnologías de la Información</p>
-                <p class="epn-mat"><strong>Asignatura:</strong> Almacenamiento y Procesamiento de Datos &nbsp;|&nbsp; Generador de Escenarios de Laboratorio</p>
+    <div class="epn-banner">
+        <div class="epn-banner-left">
+            {logo_html}
+            <div>
+                <p class="epn-inst-name">ESCUELA POLITÉCNICA NACIONAL</p>
+                <p class="epn-fac-name">Facultad de Ingeniería Eléctrica y Electrónica — Departamento de Electrónica, Telecomunicaciones y Redes de Información (DETRI)</p>
+                <p class="epn-course-name">Carrera de Tecnologías de la Información &nbsp;|&nbsp; <strong>Laboratorio de Almacenamiento y Procesamiento de Datos</strong></p>
             </div>
         </div>
-        <div class="epn-header-right">
-            <div class="epn-tag-label">Periodo Académico</div>
-            <div class="epn-tag-val">{meta["periodo"]}</div>
-            <div class="epn-tag-seed">Semilla: {meta["semilla"]}</div>
+        <div class="epn-banner-right">
+            <div class="epn-meta-row"><strong>Período:</strong> {meta["periodo"]}</div>
+            <div class="epn-meta-row"><strong>Práctica:</strong> N° {num_prac}</div>
+            <div class="epn-meta-row epn-meta-mono">Semilla: {meta["semilla"]}</div>
         </div>
     </div>
     """,
@@ -541,7 +569,7 @@ st.markdown(
 )
 
 # ==============================================================================
-# TARJETAS DE RESUMEN EJECUTIVO
+# FRANJA DE RESUMEN TÉCNICO DEL ESCENARIO
 # ==============================================================================
 total_leidos = sum(r["leidos"] for r in escenario["resumen_lotes"].values())
 total_err = len(escenario["mapa_errores"])
@@ -549,53 +577,41 @@ total_rech = sum(1 for e in escenario["mapa_errores"] if e["grupo"] == "Rechazab
 total_limp = sum(1 for e in escenario["mapa_errores"] if e["grupo"] == "Limpiable")
 total_upsert = len(escenario["actualizaciones_upsert"])
 
-c1, c2, c3, c4 = st.columns(4)
-with c1:
-    st.markdown(
-        f"""<div class="kpi-card info">
-            <div class="kpi-label">Registros generados</div>
-            <div class="kpi-value">{total_leidos}</div>
-            <div class="kpi-detail">{len(escenario["lotes"])} lote(s) · {meta["rango_semestre"]}</div>
-        </div>""",
-        unsafe_allow_html=True,
-    )
-with c2:
-    st.markdown(
-        f"""<div class="kpi-card ok">
-            <div class="kpi-label">Consolidado en PostgreSQL</div>
-            <div class="kpi-value">{meta["total_bd_limpio"]}</div>
-            <div class="kpi-detail">{meta["activos_finales"]} Activo · {meta["devueltos_finales"]} Devuelto</div>
-        </div>""",
-        unsafe_allow_html=True,
-    )
-with c3:
-    st.markdown(
-        f"""<div class="kpi-card warn">
-            <div class="kpi-label">Errores inyectados ({meta["porcentaje_error"]}%)</div>
-            <div class="kpi-value">{total_err}</div>
-            <div class="kpi-detail">{total_rech} rechazables · {total_limp} limpiables</div>
-        </div>""",
-        unsafe_allow_html=True,
-    )
-with c4:
-    st.markdown(
-        f"""<div class="kpi-card">
-            <div class="kpi-label">Actualizaciones UPSERT</div>
-            <div class="kpi-value">{total_upsert}</div>
-            <div class="kpi-detail">{meta["total_usuarios"]} usuarios · {meta["total_recursos"]} recursos</div>
-        </div>""",
-        unsafe_allow_html=True,
-    )
-
-st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
+st.markdown(
+    f"""
+    <div class="summary-strip">
+        <div class="summary-cell">
+            <div class="summary-label">Registros generados</div>
+            <div class="summary-value">{total_leidos}</div>
+            <div class="summary-sub">{len(escenario["lotes"])} lote(s) · {meta["rango_semestre"]}</div>
+        </div>
+        <div class="summary-cell">
+            <div class="summary-label">Consolidado esperado (BD)</div>
+            <div class="summary-value">{meta["total_bd_limpio"]}</div>
+            <div class="summary-sub">{meta["activos_finales"]} Activo · {meta["devueltos_finales"]} Devuelto</div>
+        </div>
+        <div class="summary-cell">
+            <div class="summary-label">Errores inyectados ({meta["porcentaje_error"]}%)</div>
+            <div class="summary-value">{total_err}</div>
+            <div class="summary-sub">{total_rech} rechazables · {total_limp} limpiables</div>
+        </div>
+        <div class="summary-cell">
+            <div class="summary-label">Actualizaciones UPSERT</div>
+            <div class="summary-value">{total_upsert}</div>
+            <div class="summary-sub">{meta["total_usuarios"]} usuarios · {meta["total_recursos"]} recursos</div>
+        </div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 # ==============================================================================
-# PESTAÑAS PRINCIPALES
+# PESTAÑAS DE TRABAJO
 # ==============================================================================
 tab_descargas, tab_errores, tab_preview = st.tabs([
-    "Descargas (Estudiante, Guía y Docente)",
-    "Catálogo de Errores (<= 2 palabras)",
-    "Vista Previa de Datos y Mapa de Errores",
+    "Generación y Descargas",
+    "Catálogo de Errores (máx. 2 palabras)",
+    "Inspección de Datos y Mapa de Errores",
 ])
 
 # ------------------------------------------------------------------------------
@@ -603,13 +619,13 @@ tab_descargas, tab_errores, tab_preview = st.tabs([
 # ------------------------------------------------------------------------------
 with tab_descargas:
     col_est, col_doc = st.columns(2, gap="large")
-    nombre_base = f"EPN_{meta['periodo']}_{meta['dominio_key']}"
+    nombre_base = f"EPN_{meta['periodo']}_P{num_prac}_{meta['dominio_key']}"
 
     with col_est:
         st.markdown(
-            """<div class="download-panel">
-                <h4>1. Material para Estudiantes (.zip + Hoja Guía)</h4>
-                <p>Incluye únicamente los archivos de datos configurados, el archivo LEEME y la Hoja Guía Práctica N° 1 con los nombres exactos de los archivos actuales (sin pistas de errores).</p>
+            f"""<div class="section-box">
+                <h4>1. Material para Estudiantes</h4>
+                <p>Paquete reproducible para <strong>{meta['dominio_nombre']}</strong> sin etiquetas de error, junto con la Hoja Guía oficial en formato DETRI vinculada a los archivos actuales.</p>
             </div>""",
             unsafe_allow_html=True,
         )
@@ -622,17 +638,18 @@ with tab_descargas:
             use_container_width=True,
         )
         st.download_button(
-            label="Descargar Hoja Guía — Práctica N° 1 (.pdf)",
+            label=f"Descargar Hoja Guía — Práctica N° {num_prac} (.pdf)",
             data=guia_pdf_bytes,
             file_name=nombre_guia_pdf,
             mime="application/pdf",
             use_container_width=True,
         )
-        st.markdown("**Archivos incluidos en el paquete `.zip`:**")
+
+        st.markdown("**Contenido del archivo comprimido:**")
         for arch in archivos_paquete:
             st.markdown(f"- `{arch}`")
 
-        with st.expander("Descargar archivos de datos individuales por separado"):
+        with st.expander("Descargar fuentes de datos individuales"):
             for nombre_lote, filas in escenario["lotes"].items():
                 data_l, ext_l = exportar_tabla(filas, f"prestamos_{nombre_lote}", formato_prestamos, delimitador_csv)
                 st.download_button(
@@ -661,21 +678,22 @@ with tab_descargas:
 
     with col_doc:
         st.markdown(
-            """<div class="download-panel">
-                <h4>2. Guía Solucionario para el Docente (.pdf)</h4>
-                <p>Documento institucional EPN con totales esperados en PostgreSQL, conteo por categoría (GROUP BY), ubicación exacta de cada error, lista UPSERT y las 3 consultas SQL de calificación.</p>
+            f"""<div class="section-box">
+                <h4>2. Documentación para el Docente</h4>
+                <p>Guía de calificación en formato DETRI con totales por lote, estado esperado en PostgreSQL, resumen por categoría, detalle exacto fila por fila, lista UPSERT y consultas SQL.</p>
             </div>""",
             unsafe_allow_html=True,
         )
         st.download_button(
-            label="Descargar PDF Solucionario Docente (.pdf)",
+            label=f"Descargar Guía de Calificación Docente — Práctica N° {num_prac} (.pdf)",
             data=pdf_solucionario_bytes,
             file_name=f"{nombre_base}_Solucionario_Docente.pdf",
             mime="application/pdf",
             type="primary",
             use_container_width=True,
         )
-        st.markdown("**Resumen rápido de calificación:**")
+
+        st.markdown("**Resumen de totales esperados por lote:**")
         df_res_lotes = pd.DataFrame([
             {
                 "Lote": k,
@@ -690,12 +708,12 @@ with tab_descargas:
         st.dataframe(df_res_lotes, hide_index=True, use_container_width=True)
 
         if info_critico:
-            st.warning(
-                f"Prueba crítica activa: `{info_critico['archivo']}` ({info_critico['tipo']}). "
-                "Debe detener el pipeline con código de salida 2."
+            st.info(
+                f"Prueba de fallo crítico activa: `{info_critico['archivo']}` ({info_critico['tipo']}). "
+                "El flujo debe detenerse sin insertar datos y retornar código de salida 2."
             )
 
-        with st.expander("Consultas SQL de calificación rápida (pgAdmin 4)"):
+        with st.expander("Consultas SQL de verificación rápida (pgAdmin 4)"):
             st.code(
                 f"-- 1. Total consolidado (esperado: {meta['total_bd_limpio']})\n"
                 "SELECT COUNT(*) AS total_prestamos FROM prestamos;\n\n"
@@ -713,12 +731,12 @@ with tab_descargas:
             )
 
 # ------------------------------------------------------------------------------
-# PESTAÑA 2: CATÁLOGO DE ERRORES (<= 2 PALABRAS)
+# PESTAÑA 2: CATÁLOGO DE ERRORES (MÁX. 2 PALABRAS)
 # ------------------------------------------------------------------------------
 with tab_errores:
     st.markdown(
-        "Seleccione los tipos de error que desea habilitar en el generador. "
-        "Todas las categorías cumplen con un máximo de **2 palabras** para facilitar la clasificación en `cuarentena`."
+        "Seleccione las categorías de error habilitadas para el escenario actual. "
+        "Todas las etiquetas utilizan un máximo de **dos palabras** para estandarizar el registro en la tabla `cuarentena`."
     )
 
     b1, b2, b3, b4 = st.columns(4)
@@ -727,12 +745,12 @@ with tab_errores:
     b3.button("Activar Todos (17)", on_click=_aplicar_perfil_errores, args=("todos",), use_container_width=True)
     b4.button("Desactivar Todos", on_click=_aplicar_perfil_errores, args=("ninguno",), use_container_width=True)
 
-    st.markdown("---")
+    st.divider()
     col_r, col_l = st.columns(2, gap="large")
 
     with col_r:
         st.markdown("#### Errores Rechazables (Cuarentena)")
-        st.caption("Registros que violan reglas de calidad o negocio y deben aislarse.")
+        st.caption("Registros que incumplen reglas de calidad, integridad o disponibilidad.")
         for cat in RECHAZABLES_KEYS:
             info = CATALOGO_ERRORES[cat]
             st.checkbox(
@@ -743,7 +761,7 @@ with tab_errores:
 
     with col_l:
         st.markdown("#### Errores Limpiables (Transformación)")
-        st.caption("Suciedad estandarizable durante la etapa de limpieza o normalización.")
+        st.caption("Inconsistencias de formato o escritura susceptibles de normalización.")
         for cat in LIMPIABLES_KEYS:
             info = CATALOGO_ERRORES[cat]
             st.checkbox(
@@ -752,7 +770,7 @@ with tab_errores:
                 help=info["descripcion"],
             )
 
-        st.markdown("#### Referencia de Errores Críticos (Nivel Archivo)")
+        st.markdown("#### Errores Críticos de Archivo (Código de salida 2)")
         for k_crit, desc_crit in ERRORES_CRITICOS_ARCHIVO.items():
             st.markdown(f"- **{k_crit}:** {desc_crit}")
 
@@ -760,11 +778,11 @@ with tab_errores:
         st.info("No hay categorías seleccionadas; los lotes se generarán sin errores.")
 
 # ------------------------------------------------------------------------------
-# PESTAÑA 3: VISTA PREVIA DE DATOS Y MAPA DE ERRORES
+# PESTAÑA 3: INSPECCIÓN DE DATOS Y MAPA DE ERRORES
 # ------------------------------------------------------------------------------
 with tab_preview:
     vista = st.radio(
-        "Seleccione qué tabla inspeccionar:",
+        "Tabla a inspeccionar:",
         options=[
             "Mapa exacto de errores (Docente)",
             "Préstamos L001",
@@ -783,7 +801,7 @@ with tab_preview:
                 hide_index=True,
                 use_container_width=True,
             )
-            st.markdown("**Conteo por categoría (cruce directo con `GROUP BY`):**")
+            st.markdown("**Conteo por categoría (referencia para `GROUP BY causa_rechazo`):**")
             df_cnt = pd.DataFrame([
                 {"Categoría": k, "Cantidad": v}
                 for k, v in sorted(escenario["conteo_categorias"].items(), key=lambda x: (-x[1], x[0]))
@@ -795,30 +813,30 @@ with tab_preview:
     elif vista == "Préstamos L001":
         st.markdown(
             """<div class="leyenda-colores">
-                <span class="leyenda-chip"><span class="leyenda-dot" style="background:#FEE2E2;"></span> Error Rechazable (Cuarentena)</span>
-                <span class="leyenda-chip"><span class="leyenda-dot" style="background:#FEF3C7;"></span> Error Limpiable (Transformación)</span>
+                <span class="leyenda-chip"><span class="leyenda-dot" style="background:#FDF2F2;"></span> Error Rechazable (Cuarentena)</span>
+                <span class="leyenda-chip"><span class="leyenda-dot" style="background:#FEFCE8;"></span> Error Limpiable (Transformación)</span>
                 <span class="leyenda-chip"><span class="leyenda-dot" style="background:#FFFFFF;"></span> Registro válido</span>
             </div>""",
             unsafe_allow_html=True,
         )
         df_l1 = pd.DataFrame(escenario["lotes"]["L001"])
         df_l1.index = range(2, len(df_l1) + 2)
-        df_l1.index.name = "Fila CSV"
+        df_l1.index.name = "Fila"
         st.dataframe(_estilizar_tabla_lote(df_l1, "L001", escenario), use_container_width=True)
 
     elif vista == "Préstamos L002":
         st.markdown(
             """<div class="leyenda-colores">
-                <span class="leyenda-chip"><span class="leyenda-dot" style="background:#DBEAFE;"></span> Actualización UPSERT (Activo → Devuelto)</span>
-                <span class="leyenda-chip"><span class="leyenda-dot" style="background:#FEE2E2;"></span> Error Rechazable (Cuarentena)</span>
-                <span class="leyenda-chip"><span class="leyenda-dot" style="background:#FEF3C7;"></span> Error Limpiable (Transformación)</span>
+                <span class="leyenda-chip"><span class="leyenda-dot" style="background:#EFF6FF;"></span> Actualización UPSERT (Activo → Devuelto)</span>
+                <span class="leyenda-chip"><span class="leyenda-dot" style="background:#FDF2F2;"></span> Error Rechazable (Cuarentena)</span>
+                <span class="leyenda-chip"><span class="leyenda-dot" style="background:#FEFCE8;"></span> Error Limpiable (Transformación)</span>
                 <span class="leyenda-chip"><span class="leyenda-dot" style="background:#FFFFFF;"></span> Registro válido nuevo</span>
             </div>""",
             unsafe_allow_html=True,
         )
         df_l2 = pd.DataFrame(escenario["lotes"]["L002"])
         df_l2.index = range(2, len(df_l2) + 2)
-        df_l2.index.name = "Fila CSV"
+        df_l2.index.name = "Fila"
         st.dataframe(_estilizar_tabla_lote(df_l2, "L002", escenario), use_container_width=True)
 
     elif vista == "Actualizaciones UPSERT":

@@ -1,4 +1,5 @@
 import io
+import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from xml.sax.saxutils import escape
@@ -32,11 +33,19 @@ def _txt(valor: Any) -> str:
     return escape("" if valor is None else str(valor))
 
 
-class _NumberedCanvas(pdf_canvas.Canvas):
-    """Canvas personalizado para imprimir el pie oficial 'Período: XXXX   1 / N'."""
+def cargar_practicas(ruta: Optional[Path] = None) -> Dict[str, Any]:
+    path = ruta or (Path(__file__).parent / "practicas.json")
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+class NumberedCanvasDETRI(pdf_canvas.Canvas):
+    """Canvas oficial DETRI - FIEE: pie de página 'Período: XXXX   1 / N'."""
 
     def __init__(self, *args, **kwargs):
         self._periodo = kwargs.pop("periodo", "2026-B")
+        self._margen_izq = kwargs.pop("margen_izq", MARGEN_IZQ)
+        self._margen_der = kwargs.pop("margen_der", MARGEN_DER)
         super().__init__(*args, **kwargs)
         self._saved_page_states = []
 
@@ -57,20 +66,26 @@ class _NumberedCanvas(pdf_canvas.Canvas):
         y_linea = 1.95 * cm
         self.setStrokeColor(colors.black)
         self.setLineWidth(0.6)
-        self.line(MARGEN_IZQ, y_linea, ANCHO_A4 - MARGEN_DER, y_linea)
+        self.line(self._margen_izq, y_linea, ANCHO_A4 - self._margen_der, y_linea)
 
         self.setFont("Times-Roman", 10)
         self.setFillColor(colors.black)
-        self.drawString(MARGEN_IZQ, 1.48 * cm, f"Período: {self._periodo}")
-        self.drawRightString(ANCHO_A4 - MARGEN_DER, 1.48 * cm, f"{self._pageNumber} / {total_paginas}")
+        self.drawString(self._margen_izq, 1.48 * cm, f"Período: {self._periodo}")
+        self.drawRightString(ANCHO_A4 - self._margen_der, 1.48 * cm, f"{self._pageNumber} / {total_paginas}")
         self.restoreState()
 
 
-def _encabezado_primera_pagina(canvas, doc, logo_path: Path):
+def dibujar_encabezado_detri_p1(
+    canvas,
+    doc,
+    logo_path: Path,
+    margen_izq: float = MARGEN_IZQ,
+    margen_der: float = MARGEN_DER,
+):
+    """Encabezado oficial de la primera página (FIEE - DETRI, EPN)."""
     canvas.saveState()
     y_top = ALTO_A4 - 1.2 * cm
 
-    # Escudo EPN a la izquierda
     if logo_path.exists():
         try:
             img = ImageReader(str(logo_path))
@@ -84,7 +99,7 @@ def _encabezado_primera_pagina(canvas, doc, logo_path: Path):
             y_img = y_top - alto_logo + 0.05 * cm
             canvas.drawImage(
                 str(logo_path),
-                MARGEN_IZQ,
+                margen_izq,
                 y_img,
                 width=ancho_logo,
                 height=alto_logo,
@@ -92,7 +107,7 @@ def _encabezado_primera_pagina(canvas, doc, logo_path: Path):
                 preserveAspectRatio=True,
             )
             if ratio < 1.35:
-                x_sigla = MARGEN_IZQ + ancho_logo + 0.18 * cm
+                x_sigla = margen_izq + ancho_logo + 0.18 * cm
                 canvas.setFont("Times-Roman", 7.5)
                 canvas.setFillColor(colors.HexColor("#475569"))
                 canvas.drawString(x_sigla, y_img + alto_logo - 0.55 * cm, "ESCUELA")
@@ -103,18 +118,16 @@ def _encabezado_primera_pagina(canvas, doc, logo_path: Path):
     else:
         canvas.setFont("Times-Bold", 11)
         canvas.setFillColor(colors.black)
-        canvas.drawString(MARGEN_IZQ, y_top - 0.65 * cm, "EPN")
+        canvas.drawString(margen_izq, y_top - 0.65 * cm, "EPN")
         canvas.setFont("Times-Roman", 7.5)
-        canvas.drawString(MARGEN_IZQ, y_top - 1.0 * cm, "ESCUELA POLITÉCNICA")
-        canvas.drawString(MARGEN_IZQ, y_top - 1.28 * cm, "NACIONAL")
+        canvas.drawString(margen_izq, y_top - 1.0 * cm, "ESCUELA POLITÉCNICA")
+        canvas.drawString(margen_izq, y_top - 1.28 * cm, "NACIONAL")
 
-    # Facultad centrada
     canvas.setFillColor(colors.black)
     canvas.setFont("Times-Bold", 11.5)
     canvas.drawCentredString(ANCHO_A4 / 2.0, y_top - 0.58 * cm, "FACULTAD DE INGENIERÍA")
     canvas.drawCentredString(ANCHO_A4 / 2.0, y_top - 1.05 * cm, "ELÉCTRICA Y ELECTRÓNICA")
 
-    # Departamento centrado
     canvas.setFont("Times-Roman", 10.5)
     canvas.drawCentredString(
         ANCHO_A4 / 2.0,
@@ -122,26 +135,28 @@ def _encabezado_primera_pagina(canvas, doc, logo_path: Path):
         "Departamento de Electrónica, Telecomunicaciones y Redes de Información",
     )
 
-    # Línea horizontal divisoria
     canvas.setStrokeColor(colors.black)
     canvas.setLineWidth(0.65)
-    canvas.line(MARGEN_IZQ, y_top - 2.38 * cm, ANCHO_A4 - MARGEN_DER, y_top - 2.38 * cm)
+    canvas.line(margen_izq, y_top - 2.38 * cm, ANCHO_A4 - margen_der, y_top - 2.38 * cm)
     canvas.restoreState()
 
 
-def _encabezado_paginas_siguientes(canvas, doc):
+def dibujar_encabezado_detri_siguiente(
+    canvas,
+    doc,
+    texto_derecho: str = "Laboratorio de Almacenamiento y Procesamiento de Datos",
+    margen_izq: float = MARGEN_IZQ,
+    margen_der: float = MARGEN_DER,
+):
+    """Encabezado oficial de la página 2 en adelante (FIEE - DETRI, EPN)."""
     canvas.saveState()
     y_txt = ALTO_A4 - 1.65 * cm
     canvas.setFont("Times-Roman", 10.5)
     canvas.setFillColor(colors.black)
-    canvas.drawRightString(
-        ANCHO_A4 - MARGEN_DER,
-        y_txt,
-        "Laboratorio de Almacenamiento y Procesamiento de Datos",
-    )
+    canvas.drawRightString(ANCHO_A4 - margen_der, y_txt, texto_derecho)
     canvas.setStrokeColor(colors.black)
     canvas.setLineWidth(0.65)
-    canvas.line(MARGEN_IZQ, y_txt - 0.35 * cm, ANCHO_A4 - MARGEN_DER, y_txt - 0.35 * cm)
+    canvas.line(margen_izq, y_txt - 0.35 * cm, ANCHO_A4 - margen_der, y_txt - 0.35 * cm)
     canvas.restoreState()
 
 
@@ -280,20 +295,32 @@ def _detectar_archivo(archivos: List[str], prefijo: str, respaldo: str) -> str:
     return respaldo
 
 
+class _SafeDict(dict):
+    def __missing__(self, key):
+        return "{" + key + "}"
+
+
 def generar_pdf_hoja_guia(
     escenario: Dict[str, Any],
     archivos_paquete: List[str],
     formatos_usados: Dict[str, str],
+    practica_key: str = "tic1_practica_1",
     info_critico: Optional[Dict[str, str]] = None,
-    elaborado_por: str = "Jhoel Beltrán",
-    revisado_por: str = "Ing. J. A. Estrada Jiménez. – Profesor de la Asignatura de Almacenamiento y Procesamiento de Datos.",
+    elaborado_por: Optional[str] = None,
+    revisado_por: Optional[str] = None,
+    ruta_practicas: Optional[Path] = None,
     ruta_logo: Optional[Path] = None,
 ) -> bytes:
     """
-    Genera la Hoja Guía de la Práctica N° 1 (Etapas 1 y 2 integradas) siguiendo
-    el formato institucional oficial del DETRI - FIEE (EPN), sin sección Preparatorio
-    y enlazando dinámicamente los nombres reales de los archivos generados.
+    Genera la Hoja Guía en formato oficial DETRI - FIEE leyendo la definición
+    desde practicas.json (permite agregar futuras prácticas de TIC 1 o TIC 2
+    sin modificar el código Python).
     """
+    practicas = cargar_practicas(ruta_practicas)
+    if practica_key not in practicas:
+        practica_key = next(iter(practicas.keys()))
+    practica = practicas[practica_key]
+
     est = _estilos()
     meta = escenario["metadata"]
     periodo = meta["periodo"]
@@ -310,6 +337,56 @@ def generar_pdf_hoja_guia(
     fmt_rec = formatos_usados.get("recursos", "JSON")
     fmt_usr = formatos_usados.get("usuarios", "SQL")
 
+    if tiene_l2:
+        paso_l2 = (
+            f"Respaldar en <i>raw/L002/</i> y ejecutar el pipeline sobre el segundo lote <b>{_txt(arch_l2)}</b>, "
+            "aplicando operaciones <b>UPSERT</b> (<i>INSERT ... ON CONFLICT DO UPDATE</i>) para actualizar los "
+            "préstamos que cambiaron de estado <i>Activo</i> a <i>Devuelto</i> con su fecha de devolución, sin duplicar claves primarias."
+        )
+    else:
+        paso_l2 = (
+            "Implementar en el script de carga la lógica <b>UPSERT</b> (<i>INSERT ... ON CONFLICT DO UPDATE</i>) "
+            "sobre la tabla <b>prestamos</b> para permitir futuras actualizaciones de devolución sin duplicar registros."
+        )
+
+    if arch_crit and info_critico:
+        paso_crit = (
+            f"Ejecutar la prueba de error crítico estructural utilizando el archivo <b>{_txt(arch_crit)}</b> "
+            f"({_txt(info_critico['tipo'])}). Comprobar que el pipeline detecta el fallo antes de insertar registros, "
+            "registra el incidente en auditoría y finaliza con <b>código de salida 2</b> para indicar al orquestador que no debe reintentar."
+        )
+    else:
+        paso_crit = (
+            "Simular un error estructural crítico (eliminando una columna obligatoria en una copia de prueba) "
+            "y comprobar que el pipeline se detiene sin insertar registros, retornando <b>código de salida 2</b>."
+        )
+
+    ctx = _SafeDict(
+        dominio_nombre=_txt(meta["dominio_nombre"]),
+        periodo=_txt(periodo),
+        rango_semestre=_txt(meta["rango_semestre"]),
+        arch_l1=_txt(arch_l1),
+        arch_l2=_txt(arch_l2),
+        arch_rec=_txt(arch_rec),
+        arch_usr=_txt(arch_usr),
+        arch_crit=_txt(arch_crit),
+        arch_idempotencia=_txt(arch_l2 if tiene_l2 else arch_l1),
+        fmt_pres=_txt(fmt_pres),
+        fmt_rec=_txt(fmt_rec),
+        fmt_usr=_txt(fmt_usr),
+        paso_lote2_dinamico=paso_l2,
+        paso_critico_dinamico=paso_crit,
+    )
+
+    elab_final = elaborado_por if elaborado_por is not None else practica.get("elaborado_por", "Jhoel Beltrán")
+    rev_final = revisado_por if revisado_por is not None else practica.get(
+        "revisado_por",
+        "Ing. J. A. Estrada Jiménez. – Profesor de la Asignatura de Almacenamiento y Procesamiento de Datos.",
+    )
+    lab_titulo = practica.get("laboratorio_titulo", "LABORATORIO DE ALMACENAMIENTO Y PROCESAMIENTO DE DATOS")
+    lab_encab = practica.get("laboratorio_encabezado", "Laboratorio de Almacenamiento y Procesamiento de Datos")
+    num_prac = practica.get("numero", "1")
+
     buf = io.BytesIO()
     doc = BaseDocTemplate(
         buf,
@@ -318,7 +395,7 @@ def generar_pdf_hoja_guia(
         rightMargin=MARGEN_DER,
         topMargin=2.3 * cm,
         bottomMargin=2.35 * cm,
-        title=f"Práctica N° 1 - Laboratorio de Almacenamiento y Procesamiento de Datos ({periodo})",
+        title=f"Práctica N° {num_prac} - {lab_encab} ({periodo})",
         author="Escuela Politécnica Nacional - FIEE / DETRI",
     )
 
@@ -349,29 +426,24 @@ def generar_pdf_hoja_guia(
         PageTemplate(
             id="FirstPage",
             frames=[frame_p1],
-            onPage=lambda c, d: _encabezado_primera_pagina(c, d, logo_path),
+            onPage=lambda c, d: dibujar_encabezado_detri_p1(c, d, logo_path),
         ),
         PageTemplate(
             id="LaterPages",
             frames=[frame_later],
-            onPage=_encabezado_paginas_siguientes,
+            onPage=lambda c, d: dibujar_encabezado_detri_siguiente(c, d, lab_encab),
         ),
     ])
 
     story: List[Any] = [NextPageTemplate("LaterPages")]
 
     # Títulos principales
-    story.append(Paragraph("LABORATORIO DE ALMACENAMIENTO Y PROCESAMIENTO DE DATOS", est["lab_title"]))
-    story.append(Paragraph("<u>PRÁCTICA N° 1</u>", est["practica_title"]))
+    story.append(Paragraph(_txt(lab_titulo), est["lab_title"]))
+    story.append(Paragraph(f"<u>PRÁCTICA N° {_txt(num_prac)}</u>", est["practica_title"]))
 
     # 1. TEMA
     story.append(Paragraph("1&nbsp;&nbsp;&nbsp;&nbsp;TEMA", est["sec_h1"]))
-    story.append(
-        Paragraph(
-            "INGESTA, VALIDACIÓN DE CALIDAD, TRAZABILIDAD E INTEGRACIÓN MULTIFUENTE DE DATOS EN POSTGRESQL (Parte 1 y 2)",
-            est["tema_center"],
-        )
-    )
+    story.append(Paragraph(practica["tema"].format_map(ctx), est["tema_center"]))
     story.append(
         Paragraph(
             f"Escenario asignado: {_txt(meta['dominio_nombre'])} &nbsp;|&nbsp; Período {_txt(periodo)} ({_txt(meta['rango_semestre'])})",
@@ -381,148 +453,54 @@ def generar_pdf_hoja_guia(
 
     # 2. OBJETIVO
     story.append(Paragraph("2&nbsp;&nbsp;&nbsp;&nbsp;OBJETIVO", est["sec_h1"]))
-    story.append(
-        Paragraph(
-            "Configurar el esquema relacional en PostgreSQL y estructurar la zona de respaldo inmutable (<i>raw</i>), la tabla operativa de préstamos, el registro de auditoría y la tabla de cuarentena.",
-            est["num_item"],
-            bulletText="2.1",
-        )
-    )
-    story.append(
-        Paragraph(
-            "Implementar un flujo de ingesta y validación en Python que integre múltiples fuentes de datos, haga cumplir las reglas de negocio y clasifique los registros rechazados mediante categorías de máximo dos palabras.",
-            est["num_item"],
-            bulletText="2.2",
-        )
-    )
-    story.append(
-        Paragraph(
-            "Aplicar cargas incrementales mediante operaciones <i>UPSERT</i>, verificar la idempotencia ante reejecuciones y controlar la detención del proceso mediante códigos de salida estándar.",
-            est["num_item"],
-            bulletText="2.3",
-        )
-    )
+    for idx, obj in enumerate(practica.get("objetivos", []), start=1):
+        story.append(Paragraph(obj.format_map(ctx), est["num_item"], bulletText=f"2.{idx}"))
 
-    # 3. EQUIPO Y MATERIALES (sin sección Preparatorio)
+    # 3. EQUIPO Y MATERIALES (sin Preparatorio)
     story.append(Paragraph("3&nbsp;&nbsp;&nbsp;&nbsp;EQUIPO Y MATERIALES", est["sec_h1"]))
-    materiales = [
-        "Computador con al menos 8 GB de RAM y Python 3.10 o superior",
-        "PostgreSQL 15+ y herramienta cliente pgAdmin 4",
-        "Librerías de Python para lectura de datos y conexión SQL (pandas, psycopg2/psycopg, openpyxl)",
-        f"Archivo de préstamos inicial: <b>{_txt(arch_l1)}</b> (formato {_txt(fmt_pres)})",
-    ]
-    if tiene_l2:
-        materiales.append(f"Archivo de préstamos incremental: <b>{_txt(arch_l2)}</b> (formato {_txt(fmt_pres)})")
-    materiales.append(f"Catálogo de recursos del laboratorio: <b>{_txt(arch_rec)}</b> (formato {_txt(fmt_rec)})")
-    materiales.append(f"Fuente maestra de usuarios: <b>{_txt(arch_usr)}</b> (formato {_txt(fmt_usr)})")
-    if arch_crit:
-        materiales.append(f"Archivo de prueba de fallo crítico: <b>{_txt(arch_crit)}</b>")
-    materiales.append("Archivo informativo del escenario: <b>LEEME_ESCENARIO.txt</b>")
+    materiales = [m.format_map(ctx) for m in practica.get("materiales_base", [])]
+    if practica.get("incluir_archivos_paquete_en_materiales", True):
+        materiales.append(f"Archivo de préstamos inicial: <b>{_txt(arch_l1)}</b> (formato {_txt(fmt_pres)})")
+        if tiene_l2:
+            materiales.append(f"Archivo de préstamos incremental: <b>{_txt(arch_l2)}</b> (formato {_txt(fmt_pres)})")
+        materiales.append(f"Catálogo de recursos del laboratorio: <b>{_txt(arch_rec)}</b> (formato {_txt(fmt_rec)})")
+        materiales.append(f"Fuente maestra de usuarios: <b>{_txt(arch_usr)}</b> (formato {_txt(fmt_usr)})")
+        if arch_crit:
+            materiales.append(f"Archivo de prueba de fallo crítico: <b>{_txt(arch_crit)}</b>")
+        materiales.append("Archivo informativo del escenario: <b>LEEME_ESCENARIO.txt</b>")
 
     for mat in materiales:
         story.append(Paragraph(mat, est["mat_item"], bulletText="–"))
 
-    # 4. PROCEDIMIENTO (Parte 1 = Etapa 1, Parte 2 = Etapa 2)
+    # 4. PROCEDIMIENTO
     story.append(Paragraph("4&nbsp;&nbsp;&nbsp;&nbsp;PROCEDIMIENTO", est["sec_h1"]))
-
-    story.append(
-        Paragraph(
-            "Procedimiento parte 1 (Preparación, respaldo inmutable e ingesta inicial):",
-            est["num_item"],
-            bulletText="4.1",
+    for idx_parte, parte in enumerate(practica.get("procedimiento", []), start=1):
+        if idx_parte > 1:
+            story.append(Spacer(1, 0.1 * cm))
+        story.append(
+            Paragraph(parte["titulo"].format_map(ctx), est["num_item"], bulletText=f"4.{idx_parte}")
         )
-    )
-    pasos_p1 = [
-        f"Descomprimir el paquete del escenario correspondiente al <b>{_txt(meta['dominio_nombre'])}</b> (período {_txt(periodo)}) y revisar las reglas de negocio detalladas en <b>LEEME_ESCENARIO.txt</b>.",
-        "Crear la base de datos en PostgreSQL y definir las tablas necesarias para el flujo: <b>usuarios</b>, <b>prestamos</b> (con clave primaria en <i>id_prestamo</i>), <b>cuarentena</b> (incluyendo lote, registro original y <i>causa_rechazo</i>) y <b>auditoria_cargas</b>.",
-        f"Cargar la fuente maestra de usuarios desde el archivo <b>{_txt(arch_usr)}</b> en PostgreSQL y leer el catálogo oficial de recursos desde <b>{_txt(arch_rec)}</b>, identificando los equipos en estado <i>Disponible</i> frente a los de <i>Mantenimiento</i> o <i>Baja</i>.",
-        f"Implementar un script en Python parametrizable por consola que, antes de cualquier transformación, respalde una copia intacta de <b>{_txt(arch_l1)}</b> dentro de la carpeta <i>raw/L001/</i> para garantizar trazabilidad.",
-        f"Procesar el lote inicial <b>{_txt(arch_l1)}</b> validando la estructura obligatoria del archivo y aplicando las reglas de calidad sobre cada fila: completitud de campos obligatorios, unicidad de <i>id_prestamo</i>, fechas válidas dentro del período ({_txt(meta['rango_semestre'])}), coherencia temporal y de estado (<i>Activo</i> sin fecha de devolución; <i>Devuelto</i> con fecha de devolución), integridad referencial contra usuarios y catálogo, y la <b>regla de disponibilidad</b> (un equipo que figura como <i>Activo</i> no puede volver a prestarse hasta ser devuelto).",
-        "Insertar únicamente los registros válidos en la tabla <b>prestamos</b>, aislar los registros inválidos en <b>cuarentena</b> etiquetando la causa en máximo dos palabras (ej. <i>Campo vacío</i>, <i>Fecha inválida</i>, <i>Recurso inexistente</i>, <i>Doble préstamo</i>) y registrar el resumen de la ejecución en <b>auditoria_cargas</b> retornando código de salida <b>0</b>.",
-    ]
-    for paso in pasos_p1:
-        story.append(Paragraph(paso, est["dash_item"], bulletText="–"))
-
-    story.append(Spacer(1, 0.1 * cm))
-    story.append(
-        Paragraph(
-            "Procedimiento parte 2 (Carga incremental UPSERT, idempotencia y manejo de fallos):",
-            est["num_item"],
-            bulletText="4.2",
-        )
-    )
-    pasos_p2 = []
-    if tiene_l2:
-        pasos_p2.append(
-            f"Respaldar en <i>raw/L002/</i> y ejecutar el pipeline sobre el segundo lote <b>{_txt(arch_l2)}</b>, aplicando operaciones <b>UPSERT</b> (<i>INSERT ... ON CONFLICT DO UPDATE</i>) para actualizar los préstamos que cambiaron de estado <i>Activo</i> a <i>Devuelto</i> con su fecha de devolución, sin duplicar claves primarias."
-        )
-    else:
-        pasos_p2.append(
-            "Implementar en el script de carga la lógica <b>UPSERT</b> (<i>INSERT ... ON CONFLICT DO UPDATE</i>) sobre la tabla <b>prestamos</b> para permitir futuras actualizaciones de devolución sin duplicar registros."
-        )
-    pasos_p2.append(
-        f"Verificar la <b>idempotencia</b> del proceso volviendo a ejecutar el script con el mismo lote (<b>{_txt(arch_l2 if tiene_l2 else arch_l1)}</b>) y comprobando que el lote repetido sea omitido de forma controlada (estado <i>OMITIDO</i>, código de salida <b>0</b>), manteniendo exactamente cero duplicados tanto en <b>prestamos</b> como en <b>cuarentena</b>."
-    )
-    if arch_crit:
-        pasos_p2.append(
-            f"Ejecutar la prueba de error crítico estructural utilizando el archivo <b>{_txt(arch_crit)}</b> ({_txt(info_critico['tipo'])}). Comprobar que el pipeline detecta el fallo antes de insertar registros, registra el incidente en auditoría y finaliza con <b>código de salida 2</b> para indicar al orquestador que no debe reintentar."
-        )
-    else:
-        pasos_p2.append(
-            "Simular un error estructural crítico (eliminando una columna obligatoria en una copia de prueba) y comprobar que el pipeline se detiene sin insertar registros, retornando <b>código de salida 2</b>."
-        )
-    pasos_p2.append(
-        "Comprobar los resultados finales en pgAdmin 4 ejecutando consultas SQL de verificación: conteo total de registros consolidados en <b>prestamos</b>, distribución por estado (<i>Activo</i> vs. <i>Devuelto</i>), historial en <b>auditoria_cargas</b> y agrupación en <b>cuarentena</b> por <i>causa_rechazo</i>."
-    )
-
-    for paso in pasos_p2:
-        story.append(Paragraph(paso, est["dash_item"], bulletText="–"))
+        for paso in parte.get("pasos", []):
+            texto_paso = paso.format_map(ctx).strip()
+            if texto_paso:
+                story.append(Paragraph(texto_paso, est["dash_item"], bulletText="–"))
 
     # 5. INFORME
     story.append(Paragraph("5&nbsp;&nbsp;&nbsp;&nbsp;INFORME", est["sec_h1"]))
-    story.append(
-        Paragraph(
-            "Presentar la arquitectura del flujo implementado (zona <i>raw</i>, validación, cuarentena, carga y auditoría) junto con las evidencias de ejecución en consola para cada lote procesado y la prueba de idempotencia.",
-            est["num_item"],
-            bulletText="5.1",
-        )
-    )
-    story.append(
-        Paragraph(
-            "Incluir capturas y tablas de resultados obtenidas en pgAdmin 4: total de préstamos válidos consolidados, distribución por estado, resumen de errores en <b>cuarentena</b> agrupados por categoría (máximo dos palabras), detalle de las actualizaciones <i>UPSERT</i> aplicadas y evidencia del código de salida <b>2</b> ante el fallo crítico.",
-            est["num_item"],
-            bulletText="5.2",
-        )
-    )
-    story.append(
-        Paragraph(
-            "Conclusiones y recomendaciones.",
-            est["num_item"],
-            bulletText="5.3",
-        )
-    )
+    for idx_inf, item_inf in enumerate(practica.get("informe", []), start=1):
+        story.append(Paragraph(item_inf.format_map(ctx), est["num_item"], bulletText=f"5.{idx_inf}"))
 
     # 6. REFERENCIAS + FIRMAS
-    bloque_final = [
-        Paragraph("6&nbsp;&nbsp;&nbsp;&nbsp;REFERENCIAS", est["sec_h1"]),
-        Paragraph(
-            "J. Reis y M. Housley, <i>Fundamentals of Data Engineering: Plan and Build Robust Data Systems</i>, 1.ª ed. Sebastopol, CA: O'Reilly Media, 2022.",
-            est["ref_item"],
-            bulletText="•",
-        ),
-        Paragraph(
-            '"PostgreSQL Documentation – INSERT (ON CONFLICT / UPSERT)". The PostgreSQL Global Development Group. [En línea]. Disponible: https://www.postgresql.org/docs/current/sql-insert.html',
-            est["ref_item"],
-            bulletText="•",
-        ),
-        Spacer(1, 0.55 * cm),
-    ]
+    bloque_final: List[Any] = [Paragraph("6&nbsp;&nbsp;&nbsp;&nbsp;REFERENCIAS", est["sec_h1"])]
+    for ref in practica.get("referencias", []):
+        bloque_final.append(Paragraph(ref.format_map(ctx), est["ref_item"], bulletText="•"))
+    bloque_final.append(Spacer(1, 0.55 * cm))
 
     firmas_tbl = Table(
         [
-            [Paragraph("Elaborado por:", est["firma_lbl"]), Paragraph(_txt(elaborado_por), est["firma_val"])],
+            [Paragraph("Elaborado por:", est["firma_lbl"]), Paragraph(_txt(elab_final), est["firma_val"])],
             [Spacer(1, 0.28 * cm), Spacer(1, 0.28 * cm)],
-            [Paragraph("Revisado por:", est["firma_lbl"]), Paragraph(_txt(revisado_por), est["firma_val"])],
+            [Paragraph("Revisado por:", est["firma_lbl"]), Paragraph(_txt(rev_final), est["firma_val"])],
         ],
         colWidths=[3.8 * cm, ANCHO_UTIL - 3.8 * cm],
     )
@@ -540,7 +518,7 @@ def generar_pdf_hoja_guia(
 
     doc.build(
         story,
-        canvasmaker=lambda *args, **kwargs: _NumberedCanvas(*args, periodo=periodo, **kwargs),
+        canvasmaker=lambda *args, **kwargs: NumberedCanvasDETRI(*args, periodo=periodo, **kwargs),
     )
     return buf.getvalue()
 
@@ -548,27 +526,20 @@ def generar_pdf_hoja_guia(
 if __name__ == "__main__":
     from generador import construir_zip_estudiantes, generar_escenario
 
-    esc = generar_escenario(
-        dominio_key="redes_telecom",
-        periodo="2026-B",
-        n_lote1=30,
-        incluir_lote2=True,
-        n_lote2=20,
-        porcentaje_error=20,
-    )
+    practicas = cargar_practicas()
+    print(f"[OK] {len(practicas)} práctica(s) cargada(s) desde practicas.json:")
+    for k, p in practicas.items():
+        print(f"  - {k}: {p['nombre_selector']} ({p['componente']})")
+
+    esc = generar_escenario(dominio_key="redes_telecom", periodo="2026-B")
     _, archivos, info_crit = construir_zip_estudiantes(
-        esc,
-        formato_prestamos="CSV",
-        formato_recursos="JSON",
-        formato_usuarios="SQL",
-        error_critico="Columna faltante",
+        esc, "CSV", "JSON", "SQL", error_critico="Columna faltante"
     )
     pdf_bytes = generar_pdf_hoja_guia(
         escenario=esc,
         archivos_paquete=archivos,
         formatos_usados={"prestamos": "CSV", "recursos": "JSON", "usuarios": "SQL"},
+        practica_key="tic1_practica_1",
         info_critico=info_crit,
     )
-    salida = Path("prueba_hoja_guia.pdf")
-    salida.write_bytes(pdf_bytes)
-    print(f"[OK] Hoja Guía generada: {salida.resolve()} ({len(pdf_bytes)} bytes)")
+    print(f"[OK] Hoja Guía generada desde practicas.json ({len(pdf_bytes)} bytes)")
