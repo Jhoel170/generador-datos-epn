@@ -32,7 +32,7 @@ CSS_FORMAL_EPN = """
         color: #1F2937;
     }
     .block-container {
-        padding-top: 1.25rem;
+        padding-top: 3.6rem;
         padding-bottom: 2.2rem;
         max-width: 1180px;
     }
