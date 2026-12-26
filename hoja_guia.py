@@ -18,6 +18,7 @@ from reportlab.platypus import (
     NextPageTemplate,
     PageTemplate,
     Paragraph,
+    Preformatted,
     Spacer,
     Table,
     TableStyle,
@@ -171,7 +172,7 @@ def _estilos() -> Dict[str, ParagraphStyle]:
             leading=15.5,
             textColor=colors.black,
             alignment=TA_CENTER,
-            spaceAfter=10,
+            spaceAfter=8,
         ),
         "practica_title": ParagraphStyle(
             "practica_title",
@@ -181,108 +182,117 @@ def _estilos() -> Dict[str, ParagraphStyle]:
             leading=15.5,
             textColor=colors.black,
             alignment=TA_CENTER,
-            spaceAfter=14,
+            spaceAfter=12,
         ),
         "sec_h1": ParagraphStyle(
             "sec_h1",
             parent=base["Normal"],
             fontName="Helvetica-Bold",
-            fontSize=11.0,
-            leading=14,
+            fontSize=10.8,
+            leading=13.5,
             textColor=colors.black,
-            spaceBefore=10,
-            spaceAfter=5,
+            spaceBefore=9,
+            spaceAfter=4,
         ),
         "tema_center": ParagraphStyle(
             "tema_center",
             parent=base["Normal"],
             fontName="Helvetica",
-            fontSize=10.0,
-            leading=13.5,
+            fontSize=9.8,
+            leading=13.0,
             textColor=colors.black,
             alignment=TA_CENTER,
-            spaceAfter=3,
+            spaceAfter=2.5,
         ),
         "tema_sub": ParagraphStyle(
             "tema_sub",
             parent=base["Normal"],
             fontName="Helvetica-Oblique",
-            fontSize=9.2,
-            leading=12.5,
+            fontSize=9.0,
+            leading=12.0,
             textColor=colors.HexColor("#334155"),
             alignment=TA_CENTER,
-            spaceAfter=6,
+            spaceAfter=5,
         ),
         "num_item": ParagraphStyle(
             "num_item",
             parent=base["Normal"],
             fontName="Helvetica",
-            fontSize=9.8,
-            leading=13.2,
+            fontSize=9.5,
+            leading=12.8,
             textColor=colors.black,
             alignment=TA_JUSTIFY,
             leftIndent=0.95 * cm,
             bulletIndent=0.0,
             bulletFontName="Helvetica",
-            bulletFontSize=9.8,
-            spaceAfter=4,
+            bulletFontSize=9.5,
+            spaceAfter=3.5,
         ),
         "dash_item": ParagraphStyle(
             "dash_item",
             parent=base["Normal"],
             fontName="Helvetica",
-            fontSize=9.6,
-            leading=13.0,
+            fontSize=9.4,
+            leading=12.5,
             textColor=colors.black,
             alignment=TA_JUSTIFY,
-            leftIndent=1.65 * cm,
-            bulletIndent=1.05 * cm,
+            leftIndent=1.6 * cm,
+            bulletIndent=1.0 * cm,
             bulletFontName="Helvetica",
-            bulletFontSize=9.6,
-            spaceAfter=3.2,
+            bulletFontSize=9.4,
+            spaceAfter=2.8,
         ),
         "mat_item": ParagraphStyle(
             "mat_item",
             parent=base["Normal"],
             fontName="Helvetica",
-            fontSize=9.6,
-            leading=12.8,
+            fontSize=9.4,
+            leading=12.4,
             textColor=colors.black,
             alignment=TA_LEFT,
-            leftIndent=2.1 * cm,
-            bulletIndent=1.5 * cm,
+            leftIndent=1.9 * cm,
+            bulletIndent=1.35 * cm,
             bulletFontName="Helvetica",
-            bulletFontSize=9.6,
-            spaceAfter=2.2,
+            bulletFontSize=9.4,
+            spaceAfter=2.0,
+        ),
+        "code_block": ParagraphStyle(
+            "code_block",
+            parent=base["Normal"],
+            fontName="Courier",
+            fontSize=8.2,
+            leading=10.4,
+            textColor=colors.black,
+            alignment=TA_LEFT,
         ),
         "ref_item": ParagraphStyle(
             "ref_item",
             parent=base["Normal"],
             fontName="Helvetica",
-            fontSize=9.4,
-            leading=12.6,
+            fontSize=9.2,
+            leading=12.2,
             textColor=colors.black,
             alignment=TA_JUSTIFY,
             leftIndent=1.25 * cm,
             bulletIndent=0.75 * cm,
             bulletFontName="Helvetica",
-            bulletFontSize=9.4,
-            spaceAfter=4,
+            bulletFontSize=9.2,
+            spaceAfter=3.5,
         ),
         "firma_lbl": ParagraphStyle(
             "firma_lbl",
             parent=base["Normal"],
             fontName="Helvetica-Bold",
-            fontSize=9.6,
-            leading=12.8,
+            fontSize=9.4,
+            leading=12.4,
             textColor=colors.black,
         ),
         "firma_val": ParagraphStyle(
             "firma_val",
             parent=base["Normal"],
             fontName="Helvetica",
-            fontSize=9.6,
-            leading=12.8,
+            fontSize=9.4,
+            leading=12.4,
             textColor=colors.black,
         ),
     }
@@ -300,6 +310,37 @@ class _SafeDict(dict):
         return "{" + key + "}"
 
 
+def _render_texto(plantilla: str, ctx: _SafeDict) -> str:
+    try:
+        return plantilla.format_map(ctx)
+    except Exception:
+        return plantilla
+
+
+def _caja_codigo(codigo: str, est: Dict[str, ParagraphStyle]) -> Table:
+    """Caja sobria monoespaciada alineada bajo los pasos del procedimiento."""
+    ancho_caja = ANCHO_UTIL - 1.6 * cm
+    tbl = Table(
+        [["", Preformatted(codigo, est["code_block"])]],
+        colWidths=[1.6 * cm, ancho_caja],
+    )
+    tbl.setStyle(
+        TableStyle([
+            ("BACKGROUND", (1, 0), (1, 0), colors.HexColor("#F5F6F8")),
+            ("BOX", (1, 0), (1, 0), 0.45, colors.HexColor("#BDBDBD")),
+            ("TOPPADDING", (1, 0), (1, 0), 4),
+            ("BOTTOMPADDING", (1, 0), (1, 0), 4),
+            ("LEFTPADDING", (1, 0), (1, 0), 7),
+            ("RIGHTPADDING", (1, 0), (1, 0), 6),
+            ("LEFTPADDING", (0, 0), (0, 0), 0),
+            ("RIGHTPADDING", (0, 0), (0, 0), 0),
+            ("TOPPADDING", (0, 0), (0, 0), 0),
+            ("BOTTOMPADDING", (0, 0), (0, 0), 0),
+        ])
+    )
+    return tbl
+
+
 def generar_pdf_hoja_guia(
     escenario: Dict[str, Any],
     archivos_paquete: List[str],
@@ -313,8 +354,8 @@ def generar_pdf_hoja_guia(
 ) -> bytes:
     """
     Genera la Hoja Guía en formato oficial DETRI - FIEE leyendo la definición
-    desde practicas.json (permite agregar futuras prácticas de TIC 1 o TIC 2
-    sin modificar el código Python).
+    desde practicas.json. Soporta tanto pasos en texto simple como pasos con
+    bloques de comandos/código (dict con claves 'texto' y 'codigo').
     """
     practicas = cargar_practicas(ruta_practicas)
     if practica_key not in practicas:
@@ -443,7 +484,7 @@ def generar_pdf_hoja_guia(
 
     # 1. TEMA
     story.append(Paragraph("1&nbsp;&nbsp;&nbsp;&nbsp;TEMA", est["sec_h1"]))
-    story.append(Paragraph(practica["tema"].format_map(ctx), est["tema_center"]))
+    story.append(Paragraph(_render_texto(practica["tema"], ctx), est["tema_center"]))
     story.append(
         Paragraph(
             f"Escenario asignado: {_txt(meta['dominio_nombre'])} &nbsp;|&nbsp; Período {_txt(periodo)} ({_txt(meta['rango_semestre'])})",
@@ -454,11 +495,11 @@ def generar_pdf_hoja_guia(
     # 2. OBJETIVO
     story.append(Paragraph("2&nbsp;&nbsp;&nbsp;&nbsp;OBJETIVO", est["sec_h1"]))
     for idx, obj in enumerate(practica.get("objetivos", []), start=1):
-        story.append(Paragraph(obj.format_map(ctx), est["num_item"], bulletText=f"2.{idx}"))
+        story.append(Paragraph(_render_texto(obj, ctx), est["num_item"], bulletText=f"2.{idx}"))
 
     # 3. EQUIPO Y MATERIALES (sin Preparatorio)
     story.append(Paragraph("3&nbsp;&nbsp;&nbsp;&nbsp;EQUIPO Y MATERIALES", est["sec_h1"]))
-    materiales = [m.format_map(ctx) for m in practica.get("materiales_base", [])]
+    materiales = [_render_texto(m, ctx) for m in practica.get("materiales_base", [])]
     if practica.get("incluir_archivos_paquete_en_materiales", True):
         materiales.append(f"Archivo de préstamos inicial: <b>{_txt(arch_l1)}</b> (formato {_txt(fmt_pres)})")
         if tiene_l2:
@@ -476,33 +517,45 @@ def generar_pdf_hoja_guia(
     story.append(Paragraph("4&nbsp;&nbsp;&nbsp;&nbsp;PROCEDIMIENTO", est["sec_h1"]))
     for idx_parte, parte in enumerate(practica.get("procedimiento", []), start=1):
         if idx_parte > 1:
-            story.append(Spacer(1, 0.1 * cm))
+            story.append(Spacer(1, 0.08 * cm))
         story.append(
-            Paragraph(parte["titulo"].format_map(ctx), est["num_item"], bulletText=f"4.{idx_parte}")
+            Paragraph(_render_texto(parte["titulo"], ctx), est["num_item"], bulletText=f"4.{idx_parte}")
         )
         for paso in parte.get("pasos", []):
-            texto_paso = paso.format_map(ctx).strip()
-            if texto_paso:
-                story.append(Paragraph(texto_paso, est["dash_item"], bulletText="–"))
+            if isinstance(paso, dict):
+                texto_p = _render_texto(paso.get("texto", ""), ctx).strip()
+                codigo_p = paso.get("codigo", "").rstrip()
+                bloque: List[Any] = []
+                if texto_p:
+                    bloque.append(Paragraph(texto_p, est["dash_item"], bulletText="–"))
+                if codigo_p:
+                    bloque.append(_caja_codigo(codigo_p, est))
+                    bloque.append(Spacer(1, 0.1 * cm))
+                if bloque:
+                    story.append(KeepTogether(bloque))
+            else:
+                texto_paso = _render_texto(str(paso), ctx).strip()
+                if texto_paso:
+                    story.append(Paragraph(texto_paso, est["dash_item"], bulletText="–"))
 
     # 5. INFORME
     story.append(Paragraph("5&nbsp;&nbsp;&nbsp;&nbsp;INFORME", est["sec_h1"]))
     for idx_inf, item_inf in enumerate(practica.get("informe", []), start=1):
-        story.append(Paragraph(item_inf.format_map(ctx), est["num_item"], bulletText=f"5.{idx_inf}"))
+        story.append(Paragraph(_render_texto(item_inf, ctx), est["num_item"], bulletText=f"5.{idx_inf}"))
 
     # 6. REFERENCIAS + FIRMAS
     bloque_final: List[Any] = [Paragraph("6&nbsp;&nbsp;&nbsp;&nbsp;REFERENCIAS", est["sec_h1"])]
     for ref in practica.get("referencias", []):
-        bloque_final.append(Paragraph(ref.format_map(ctx), est["ref_item"], bulletText="•"))
-    bloque_final.append(Spacer(1, 0.55 * cm))
+        bloque_final.append(Paragraph(_render_texto(ref, ctx), est["ref_item"], bulletText="•"))
+    bloque_final.append(Spacer(1, 0.45 * cm))
 
     firmas_tbl = Table(
         [
             [Paragraph("Elaborado por:", est["firma_lbl"]), Paragraph(_txt(elab_final), est["firma_val"])],
-            [Spacer(1, 0.28 * cm), Spacer(1, 0.28 * cm)],
+            [Spacer(1, 0.22 * cm), Spacer(1, 0.22 * cm)],
             [Paragraph("Revisado por:", est["firma_lbl"]), Paragraph(_txt(rev_final), est["firma_val"])],
         ],
-        colWidths=[3.8 * cm, ANCHO_UTIL - 3.8 * cm],
+        colWidths=[3.6 * cm, ANCHO_UTIL - 3.6 * cm],
     )
     firmas_tbl.setStyle(
         TableStyle([
@@ -535,11 +588,14 @@ if __name__ == "__main__":
     _, archivos, info_crit = construir_zip_estudiantes(
         esc, "CSV", "JSON", "SQL", error_critico="Columna faltante"
     )
-    pdf_bytes = generar_pdf_hoja_guia(
-        escenario=esc,
-        archivos_paquete=archivos,
-        formatos_usados={"prestamos": "CSV", "recursos": "JSON", "usuarios": "SQL"},
-        practica_key="tic1_practica_1",
-        info_critico=info_crit,
-    )
-    print(f"[OK] Hoja Guía generada desde practicas.json ({len(pdf_bytes)} bytes)")
+    for k in practicas:
+        pdf_bytes = generar_pdf_hoja_guia(
+            escenario=esc,
+            archivos_paquete=archivos,
+            formatos_usados={"prestamos": "CSV", "recursos": "JSON", "usuarios": "SQL"},
+            practica_key=k,
+            info_critico=info_crit,
+        )
+        print(f"[OK] {k} -> PDF generado ({len(pdf_bytes)} bytes)")
+        if k == "tic2_practica_4":
+            Path("prueba_practica4.pdf").write_bytes(pdf_bytes)

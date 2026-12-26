@@ -63,5 +63,90 @@
       "error_critico": "Columna faltante",
       "modo_errores": "rechazables"
     }
+  },
+  "tic2_practica_4": {
+    "id": "tic2_practica_4",
+    "componente": "Componente 2 (TIC 2) — Orquestación y Operación de Datos",
+    "numero": "4",
+    "nombre_selector": "Práctica N° 4 — Orquestación con Dagster, PostgreSQL y Docker Compose",
+    "laboratorio_titulo": "LABORATORIO DE ALMACENAMIENTO Y PROCESAMIENTO DE DATOS",
+    "laboratorio_encabezado": "Laboratorio de Almacenamiento y Procesamiento de Datos",
+    "tema": "ORQUESTACIÓN DE PRÉSTAMOS Y RECUPERACIÓN ANTE FALLOS CON DAGSTER, POSTGRESQL Y DOCKER COMPOSE",
+    "objetivos": [
+      "Configurar un entorno reproducible con Docker Compose y verificar que PostgreSQL conserve los préstamos y Dagster mantenga el historial al reiniciar los servicios.",
+      "Ejecutar un lote de tres préstamos y seguir las tareas <i>leer</i>, <i>validar</i> y <i>cargar</i> para identificar qué necesita cada una antes de comenzar.",
+      "Distinguir un error de estructura de un fallo temporal de lectura. Usar los registros de ejecución para explicar cuándo se detiene la carga y cuándo conviene reintentar."
+    ],
+    "materiales_base": [
+      "Computador con Windows, PowerShell, navegador y Docker Desktop con contenedores Linux.",
+      "Proyecto de laboratorio de la rama <i>etapa-2</i>. <a href=\"https://github.com/Drap2231/tic2-laboratorio/archive/refs/heads/etapa-2.zip\" color=\"#0B2D5C\"><u>Descargar los archivos de la práctica</u></a>",
+      "Archivos de configuración <i>compose.yaml</i>, <i>Dockerfile</i>, <i>requirements.txt</i> y <i>.env.example</i>.",
+      "Servicios de PostgreSQL 16 y Dagster 1.13.35 incluidos en el proyecto.",
+      "Lote de referencia <i>datos/referencia.csv</i> y archivo de prueba <i>datos/referencia_sin_estado.csv</i>.",
+      "Archivos <i>pipeline.py</i>, <i>registro.py</i> y <i>verificar_etapa2.py</i> para ejecutar y revisar las pruebas."
+    ],
+    "incluir_archivos_paquete_en_materiales": false,
+    "procedimiento": [
+      {
+        "titulo": "Parte 1. Preparación del entorno y primera ejecución",
+        "pasos": [
+          "Inicia Docker Desktop y extrae el proyecto en una carpeta nueva. Abre la carpeta que contiene <i>compose.yaml</i>. Escribe <i>powershell</i> en la barra de direcciones del Explorador y pulsa Enter.",
+          {
+            "texto": "En una instalación nueva, crea el archivo local de configuración. Ejecuta las dos líneas siguientes y completa el valor de <i>POSTGRES_PASSWORD</i> después del signo igual. Guarda el archivo. Si ya tienes una base configurada, conserva su archivo <i>.env</i>.",
+            "codigo": "if (!(Test-Path .env)) { Copy-Item .env.example .env }\nnotepad.exe .env"
+          },
+          {
+            "texto": "Comprueba la configuración, inicia los servicios y revisa su estado. Ejecuta cada línea por separado.",
+            "codigo": "docker compose config --quiet\ndocker compose up --build -d\ndocker compose ps"
+          },
+          "Espera a que <i>postgres</i> aparezca como <i>healthy</i> y <i>dagster</i> como <i>Up</i>. Abre <a href=\"http://127.0.0.1:3000/\" color=\"#0B2D5C\"><u>http://127.0.0.1:3000</u></a> y selecciona <i>Jobs</i>, <i>referencia_etapa2</i> y <i>Launchpad</i>.",
+          {
+            "texto": "Copia el siguiente bloque en el editor y conserva la sangría. El parámetro <i>archivo</i> selecciona el CSV y <i>lote_id</i> identifica al conjunto de préstamos.",
+            "codigo": "ops:\n  leer:\n    config:\n      archivo: referencia.csv\n      lote_id: REF_001\n      simular_fallo_temporal: false"
+          },
+          "Pulsa <i>Launch Run</i>. Sigue las flechas del grafo y localiza el evento <i>STEP_OUTPUT</i> de <i>cargar</i>. En una base vacía debes obtener tres filas válidas y tres inserciones. Anota el ID de la ejecución.",
+          {
+            "texto": "En PowerShell, abre el cliente de PostgreSQL con la primera línea. Ejecuta la consulta y sal con la última línea. Guarda los valores de las tres filas para la comparación posterior.",
+            "codigo": "docker compose exec postgres psql -U tic2 -d prestamos\nSELECT * FROM prestamos WHERE lote_id = 'REF_001'\nORDER BY id_prestamo;\n\\q"
+          }
+        ]
+      },
+      {
+        "titulo": "Parte 2. Diagnóstico, recuperación y verificación de la persistencia",
+        "pasos": [
+          "Cambia <i>archivo</i> a <i>referencia_sin_estado.csv</i> y ejecuta de nuevo. Identifica la columna ausente en el mensaje de <i>validar</i>. ¿Qué evidencia muestra que la carga quedó bloqueada?",
+          "Restaura <i>referencia.csv</i> y cambia <i>simular_fallo_temporal</i> a <i>true</i>. En <i>salidas/logs/</i> abre el TXT cuyo nombre coincida con el ID de esta ejecución. Ubica <i>REINTENTO</i> e <i>Intento 2</i>. ¿Cuántos segundos transcurrieron entre ambos eventos?",
+          "Repite la consulta del apartado 4.1. Compara cada préstamo con su valor inicial. Explica por qué ahora hay tres válidos y cero inserciones nuevas.",
+          {
+            "texto": "Para repetir las tres pruebas juntas, ejecuta el comando siguiente y comprueba en <i>Runs</i> que la segunda ejecución sea la única que falla en ese grupo.",
+            "codigo": "docker compose exec dagster python verificar_etapa2.py"
+          },
+          "Anota un ID de <i>Runs</i>. Ejecuta <i>docker compose down</i> y después <i>docker compose up -d</i> en la misma carpeta. Cuando los servicios estén listos, busca el ID y comprueba las tres filas con la consulta anterior. Pide a otra persona que repita la práctica en un equipo limpio."
+        ]
+      }
+    ],
+    "informe": [
+      "Explica la función de cada servicio. Adjunta el estado de los contenedores, el grafo y los registros de una carga correcta, del error de estructura y del reintento.",
+      "Compara los datos y el historial antes y después del reinicio. Registra quién repitió la instalación, qué dificultad encontró y cómo se corrigió.",
+      "Redacta las conclusiones y recomendaciones a partir de las pruebas."
+    ],
+    "referencias": [
+      "J. Reis y M. Housley, <i>Fundamentals of Data Engineering</i>. O'Reilly Media, 2022, cap. 2.",
+      "D. Carrión, <i>Laboratorio de préstamos, rama etapa-2</i>. <a href=\"https://github.com/Drap2231/tic2-laboratorio/tree/etapa-2\" color=\"#0B2D5C\"><u>Código e instrucciones</u></a>"
+    ],
+    "elaborado_por": "Daniel Iván Carrión Lozada",
+    "revisado_por": "Ing. J. A. Estrada Jiménez. – Profesor de la Asignatura de Almacenamiento y Procesamiento de Datos.",
+    "perfil_defecto": {
+      "n_lote1": 30,
+      "incluir_lote2": false,
+      "n_lote2": 20,
+      "n_usuarios": 12,
+      "porcentaje_error": 20,
+      "formato_prestamos": "CSV",
+      "formato_recursos": "JSON",
+      "formato_usuarios": "SQL",
+      "error_critico": "Columna faltante",
+      "modo_errores": "rechazables"
+    }
   }
 }
