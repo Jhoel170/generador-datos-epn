@@ -22,7 +22,7 @@ from reporte_pdf import generar_pdf_solucionario
 st.set_page_config(
     page_title="Sistema de Generación de Escenarios de Laboratorio — EPN / DETRI",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="auto",
 )
 
 CSS_FORMAL_EPN = """
@@ -212,10 +212,159 @@ CSS_FORMAL_EPN = """
     #MainMenu { visibility: hidden; }
     footer { visibility: hidden; }
 
-    @media (max-width: 900px) {
-        .epn-banner { flex-direction: column; align-items: flex-start; gap: 10px; }
-        .epn-banner-right { text-align: left; border-left: none; padding-left: 0; }
-        .summary-strip { grid-template-columns: repeat(2, 1fr); }
+    /* Adaptación solo para celular y tablet pequeña (en PC no cambia nada) */
+    @media (max-width: 768px) {
+        .block-container {
+            padding-top: 3.2rem;
+            padding-left: 0.85rem;
+            padding-right: 0.85rem;
+            padding-bottom: 2rem;
+        }
+
+        /* Membrete EPN compacto y sin desbordes */
+        .epn-banner {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 10px;
+            padding: 6px 2px 12px 2px;
+            margin-bottom: 12px;
+        }
+        .epn-banner-left {
+            align-items: flex-start;
+            gap: 12px;
+        }
+        .epn-logo-img {
+            width: 46px;
+            height: 46px;
+        }
+        .epn-logo-fallback {
+            width: 44px;
+            height: 44px;
+            font-size: 13px;
+        }
+        .epn-inst-name {
+            font-size: 14.5px;
+            line-height: 1.25;
+        }
+        .epn-fac-name {
+            font-size: 11.5px;
+            line-height: 1.3;
+        }
+        .epn-course-name {
+            font-size: 11px;
+            line-height: 1.3;
+        }
+        .epn-banner-right {
+            text-align: left;
+            border-left: none;
+            border-top: 1px solid #E2E8F0;
+            padding-left: 0;
+            padding-top: 8px;
+            min-width: 0;
+            width: 100%;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            gap: 4px 12px;
+        }
+        .epn-meta-row {
+            font-size: 11.5px;
+            line-height: 1.35;
+        }
+
+        /* Franja de resumen en cuadrícula 2x2 con bordes limpios */
+        .summary-strip {
+            grid-template-columns: repeat(2, 1fr);
+            margin-bottom: 14px;
+        }
+        .summary-cell {
+            padding: 9px 10px;
+            border-right: 1px solid #CBD5E1;
+            border-bottom: 1px solid #CBD5E1;
+        }
+        .summary-cell:nth-child(2n) {
+            border-right: none;
+        }
+        .summary-cell:nth-child(3),
+        .summary-cell:nth-child(4) {
+            border-bottom: none;
+        }
+        .summary-label {
+            font-size: 10px;
+            letter-spacing: 0.3px;
+        }
+        .summary-value {
+            font-size: 17px;
+        }
+        .summary-sub {
+            font-size: 10.8px;
+            line-height: 1.3;
+        }
+
+        /* Pestañas deslizables horizontalmente sin cortarse */
+        .stTabs [data-baseweb="tab-list"] {
+            gap: 6px;
+            overflow-x: auto;
+            overflow-y: hidden;
+            flex-wrap: nowrap;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+        }
+        .stTabs [data-baseweb="tab-list"]::-webkit-scrollbar {
+            display: none;
+        }
+        .stTabs [data-baseweb="tab"] {
+            white-space: nowrap;
+            font-size: 12.5px;
+            padding: 8px 10px;
+        }
+
+        /* Cajas y botones con texto adaptable */
+        .section-box {
+            padding: 12px 13px;
+            margin-top: 6px;
+        }
+        .section-box h4 {
+            font-size: 13.5px;
+        }
+        .section-box p {
+            font-size: 12.2px;
+        }
+        .stButton > button, .stDownloadButton > button {
+            white-space: normal !important;
+            height: auto !important;
+            min-height: 2.6rem;
+            line-height: 1.25 !important;
+            padding: 0.5rem 0.75rem !important;
+            font-size: 13px !important;
+        }
+
+        /* Leyenda y selector de vista previa ordenados */
+        .leyenda-colores {
+            gap: 8px 12px;
+            font-size: 11.5px;
+        }
+        div[role="radiogroup"] {
+            flex-wrap: wrap !important;
+            gap: 6px 10px !important;
+        }
+    }
+
+    /* Celulares muy angostos (< 400px): métricas en 1 columna */
+    @media (max-width: 400px) {
+        .summary-strip {
+            grid-template-columns: 1fr;
+        }
+        .summary-cell {
+            border-right: none;
+            border-bottom: 1px solid #CBD5E1;
+        }
+        .summary-cell:nth-child(3) {
+            border-bottom: 1px solid #CBD5E1;
+        }
+        .summary-cell:last-child {
+            border-bottom: none;
+        }
     }
 </style>
 """
