@@ -160,8 +160,8 @@ def _estilos() -> Dict[str, ParagraphStyle]:
             "td_code",
             parent=base["Normal"],
             fontName="Courier",
-            fontSize=7.4,
-            leading=9.6,
+            fontSize=7.3,
+            leading=9.5,
             textColor=COLOR_TEXTO,
             alignment=TA_LEFT,
         ),
@@ -169,8 +169,8 @@ def _estilos() -> Dict[str, ParagraphStyle]:
             "sql_code",
             parent=base["Normal"],
             fontName="Courier",
-            fontSize=7.6,
-            leading=10.2,
+            fontSize=7.4,
+            leading=10.0,
             textColor=COLOR_TEXTO,
             alignment=TA_LEFT,
         ),
@@ -216,25 +216,7 @@ def _estilo_tabla_academica(con_fila_total: bool = False) -> TableStyle:
     return TableStyle(comandos)
 
 
-def generar_pdf_solucionario(
-    escenario: Dict[str, Any],
-    archivos_paquete: Optional[List[str]] = None,
-    info_critico: Optional[Dict[str, str]] = None,
-    formatos_usados: Optional[Dict[str, str]] = None,
-    practica_numero: str = "1",
-    practica_nombre: str = "Práctica N° 1",
-    ruta_logo: Optional[Path] = None,
-) -> bytes:
-    """
-    Genera en memoria el Solucionario Docente en el mismo formato institucional
-    sobrio del DETRI - FIEE (EPN) que utiliza la Hoja Guía.
-    """
-    est = _estilos()
-    meta = escenario["metadata"]
-    periodo = meta["periodo"]
-    logo_path = ruta_logo or (Path(__file__).parent / "escudo_epn.png")
-
-    buf = io.BytesIO()
+def _crear_doc_detri(buf: io.BytesIO, titulo: str, encabezado_sec: str, logo_path: Path) -> BaseDocTemplate:
     doc = BaseDocTemplate(
         buf,
         pagesize=A4,
@@ -242,10 +224,9 @@ def generar_pdf_solucionario(
         rightMargin=MARGEN_DER,
         topMargin=2.3 * cm,
         bottomMargin=2.35 * cm,
-        title=f"Solucionario Docente - Practica {practica_numero} ({periodo})",
+        title=titulo,
         author="Escuela Politécnica Nacional - FIEE / DETRI",
     )
-
     frame_p1 = Frame(
         MARGEN_IZQ,
         2.35 * cm,
@@ -268,8 +249,6 @@ def generar_pdf_solucionario(
         topPadding=0,
         bottomPadding=0,
     )
-
-    encabezado_sec = f"Solucionario Docente — Práctica N° {practica_numero} (Almacenamiento y Procesamiento de Datos)"
     doc.addPageTemplates([
         PageTemplate(
             id="FirstPage",
@@ -286,10 +265,38 @@ def generar_pdf_solucionario(
             ),
         ),
     ])
+    return doc
+
+
+def generar_pdf_solucionario(
+    escenario: Dict[str, Any],
+    archivos_paquete: Optional[List[str]] = None,
+    info_critico: Optional[Dict[str, str]] = None,
+    formatos_usados: Optional[Dict[str, str]] = None,
+    practica_numero: str = "1",
+    practica_nombre: str = "Práctica N° 1",
+    ruta_logo: Optional[Path] = None,
+) -> bytes:
+    """
+    Genera en memoria el Solucionario Docente en formato DETRI - FIEE (EPN)
+    para prácticas basadas en el generador reproducible de datos (TIC 1).
+    """
+    est = _estilos()
+    meta = escenario["metadata"]
+    periodo = meta["periodo"]
+    logo_path = ruta_logo or (Path(__file__).parent / "escudo_epn.png")
+
+    buf = io.BytesIO()
+    encabezado_sec = f"Solucionario Docente — Práctica N° {practica_numero} (Almacenamiento y Procesamiento de Datos)"
+    doc = _crear_doc_detri(
+        buf,
+        titulo=f"Solucionario Docente - Practica {practica_numero} ({periodo})",
+        encabezado_sec=encabezado_sec,
+        logo_path=logo_path,
+    )
 
     story: List[Any] = [NextPageTemplate("LaterPages")]
 
-    # Títulos oficiales estilo DETRI
     story.append(Paragraph("LABORATORIO DE ALMACENAMIENTO Y PROCESAMIENTO DE DATOS", est["lab_title"]))
     story.append(Paragraph(f"<u>GUÍA DE CALIFICACIÓN DOCENTE — PRÁCTICA N° {_txt(practica_numero)}</u>", est["doc_title"]))
     story.append(
@@ -584,32 +591,208 @@ def generar_pdf_solucionario(
     return buf.getvalue()
 
 
-if __name__ == "__main__":
-    from generador import construir_zip_estudiantes, generar_escenario
+def generar_pdf_solucionario_externo(
+    practica: Dict[str, Any],
+    periodo: str,
+    dominio_nombre: str,
+    rango_semestre: str,
+    ruta_logo: Optional[Path] = None,
+) -> bytes:
+    """
+    Genera en memoria la Guía de Calificación Docente en formato DETRI - FIEE
+    para prácticas de entorno propio / orquestación (ej. Práctica N° 4 — TIC 2).
+    """
+    est = _estilos()
+    ent = practica.get("entorno", {})
+    num_prac = str(practica.get("numero", "4"))
+    nombre_prac = practica.get("nombre_selector", f"Práctica N° {num_prac}")
+    logo_path = ruta_logo or (Path(__file__).parent / "escudo_epn.png")
 
-    esc = generar_escenario(
-        dominio_key="redes_telecom",
+    buf = io.BytesIO()
+    encabezado_sec = f"Guía Docente — Práctica N° {num_prac} (Almacenamiento y Procesamiento de Datos)"
+    doc = _crear_doc_detri(
+        buf,
+        titulo=f"Guia Calificacion Docente - Practica {num_prac} ({periodo})",
+        encabezado_sec=encabezado_sec,
+        logo_path=logo_path,
+    )
+
+    story: List[Any] = [NextPageTemplate("LaterPages")]
+
+    story.append(Paragraph("LABORATORIO DE ALMACENAMIENTO Y PROCESAMIENTO DE DATOS", est["lab_title"]))
+    story.append(Paragraph(f"<u>GUÍA DE CALIFICACIÓN DOCENTE — PRÁCTICA N° {_txt(num_prac)}</u>", est["doc_title"]))
+    story.append(Paragraph(f"Documento de referencia para evaluación · {_txt(nombre_prac)}", est["doc_sub"]))
+
+    # 1. FICHA DE LA PRÁCTICA Y ENTORNO
+    story.append(Paragraph("1&nbsp;&nbsp;&nbsp;&nbsp;FICHA DE LA PRÁCTICA Y ENTORNO DE EJECUCIÓN", est["sec_h1"]))
+    fecha_gen = datetime.now().strftime("%Y-%m-%d %H:%M")
+    ficha_rows = [
+        [
+            Paragraph("Componente:", est["kv_label"]),
+            Paragraph(_txt(practica.get("componente", "")), est["kv_val"]),
+            Paragraph("Período académico:", est["kv_label"]),
+            Paragraph(_txt(periodo), est["kv_val"]),
+        ],
+        [
+            Paragraph("Escenario / Ámbito:", est["kv_label"]),
+            Paragraph(_txt(dominio_nombre), est["kv_val"]),
+            Paragraph("Rango lectivo:", est["kv_label"]),
+            Paragraph(_txt(rango_semestre), est["kv_val"]),
+        ],
+        [
+            Paragraph("Responsable técnico:", est["kv_label"]),
+            Paragraph(_txt(practica.get("elaborado_por", "")), est["kv_val"]),
+            Paragraph("Fecha de emisión:", est["kv_label"]),
+            Paragraph(fecha_gen, est["kv_val"]),
+        ],
+        [
+            Paragraph("Repositorio oficial:", est["kv_label"]),
+            Paragraph(_txt(ent.get("url_repo", "")), est["td_code"]),
+            "",
+            "",
+        ],
+    ]
+    ficha_tbl = Table(ficha_rows, colWidths=[3.3 * cm, 6.2 * cm, 3.1 * cm, 4.4 * cm])
+    ficha_tbl.setStyle(
+        TableStyle([
+            ("BOX", (0, 0), (-1, -1), 0.65, COLOR_BORDE),
+            ("INNERGRID", (0, 0), (-1, -1), 0.35, COLOR_BORDE_SUAVE),
+            ("SPAN", (1, 3), (3, 3)),
+            ("BACKGROUND", (0, 0), (0, -1), COLOR_HDR_BG),
+            ("BACKGROUND", (2, 0), (2, 2), COLOR_HDR_BG),
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 3.8),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3.8),
+            ("LEFTPADDING", (0, 0), (-1, -1), 5),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 5),
+        ])
+    )
+    story.append(ficha_tbl)
+
+    # 2. RESULTADOS ESPERADOS EN LAS PRUEBAS DE LA GUÍA
+    pruebas_ref = ent.get("pruebas_referencia", [])
+    if pruebas_ref:
+        story.append(Paragraph("2&nbsp;&nbsp;&nbsp;&nbsp;RESULTADOS ESPERADOS EN LAS PRUEBAS DE LA GUÍA", est["sec_h1"]))
+        pr_rows = [[
+            Paragraph("Prueba evaluada", est["th"]),
+            Paragraph("Estado", est["th_c"]),
+            Paragraph("Reintentos", est["th_c"]),
+            Paragraph("Evidencia esperada", est["th"]),
+        ]]
+        for p in pruebas_ref:
+            pr_rows.append([
+                Paragraph(_txt(p["Prueba"]), est["td_b"]),
+                Paragraph(_txt(p["Estado esperado"]), est["td_c"]),
+                Paragraph(_txt(p["Reintentos"]), est["td_c"]),
+                Paragraph(_txt(p["Resultado esperado"]), est["td"]),
+            ])
+        pr_tbl = Table(pr_rows, colWidths=[4.7 * cm, 2.0 * cm, 1.9 * cm, 8.4 * cm], repeatRows=1)
+        pr_tbl.setStyle(_estilo_tabla_academica(con_fila_total=False))
+        story.append(pr_tbl)
+
+    # 3. REGISTROS ESPERADOS EN POSTGRESQL (LOTE REF_001)
+    datos_ref = ent.get("datos_referencia", [])
+    if datos_ref:
+        story.append(Paragraph("3&nbsp;&nbsp;&nbsp;&nbsp;REGISTROS ESPERADOS EN POSTGRESQL (LOTE REF_001)", est["sec_h1"]))
+        dr_rows = [[
+            Paragraph("id_prestamo", est["th_c"]),
+            Paragraph("id_equipo", est["th_c"]),
+            Paragraph("fecha_prestamo", est["th_c"]),
+            Paragraph("estado", est["th_c"]),
+        ]]
+        for r in datos_ref:
+            dr_rows.append([
+                Paragraph(f"<b>{_txt(r['id_prestamo'])}</b>", est["td_c"]),
+                Paragraph(_txt(r["id_equipo"]), est["td_c"]),
+                Paragraph(_txt(r["fecha_prestamo"]), est["td_c"]),
+                Paragraph(_txt(r["estado"]), est["td_c"]),
+            ])
+        dr_tbl = Table(dr_rows, colWidths=[4.2 * cm, 4.2 * cm, 4.3 * cm, 4.3 * cm], repeatRows=1)
+        dr_tbl.setStyle(_estilo_tabla_academica(con_fila_total=False))
+        story.append(dr_tbl)
+        res33 = ent.get("resumen_serie_33", {})
+        if res33.get("nota_lote30"):
+            story.append(Spacer(1, 0.14 * cm))
+            story.append(Paragraph(f"<b>Verificación de persistencia e idempotencia:</b> {_txt(res33['nota_lote30'])}", est["body"]))
+
+    # 4. COMANDOS DE VERIFICACIÓN AUTOMÁTICA PARA EL DOCENTE
+    comandos = ent.get("comandos_verificacion", "")
+    if comandos:
+        caja_cmd = Table([[Preformatted(comandos, est["sql_code"])]], colWidths=[ANCHO_UTIL])
+        caja_cmd.setStyle(
+            TableStyle([
+                ("BACKGROUND", (0, 0), (-1, -1), COLOR_CAJA_BG),
+                ("BOX", (0, 0), (-1, -1), 0.6, COLOR_BORDE),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+            ])
+        )
+        story.append(KeepTogether([
+            Paragraph("4&nbsp;&nbsp;&nbsp;&nbsp;COMANDOS DE VERIFICACIÓN AUTOMÁTICA (POWERSHELL / DOCKER)", est["sec_h1"]),
+            Paragraph("Ejecute los siguientes comandos dentro de la carpeta del proyecto para validar el entorno del estudiante:", est["nota"]),
+            caja_cmd,
+        ]))
+
+    # 5. RESUMEN Y CATÁLOGO DE ESCENARIOS DE FALLO (SERIE DE 33 EJECUCIONES)
+    catalogo = ent.get("catalogo_fallos", [])
+    res33 = ent.get("resumen_serie_33", {})
+    if catalogo:
+        story.append(KeepTogether([
+            Paragraph("5&nbsp;&nbsp;&nbsp;&nbsp;CATÁLOGO DE ESCENARIOS DE FALLO (laboratorio_fallos)", est["sec_h1"]),
+            Paragraph(
+                f"Serie ampliada de <b>{res33.get('total', 33)} ejecuciones</b> ({res33.get('total_success', 11)} SUCCESS y {res33.get('total_failure', 22)} FAILURE): "
+                f"<b>{res33.get('exito_primer_intento', 2)}</b> exitosas al primer intento (control + duplicados), "
+                f"<b>{res33.get('recuperados', 9)}</b> recuperadas tras 1 reintento de 5 s, "
+                f"<b>{res33.get('detenidos_sin_reintento', 20)}</b> detenidas inmediatamente sin reintentar y "
+                f"<b>{res33.get('agotaron_reintento', 2)}</b> que agotaron el reintento (fallos persistentes). "
+                f"Se complementa con <b>{res33.get('pruebas_pytest', 37)} pruebas unitarias</b> en pytest.",
+                est["body"],
+            ),
+        ]))
+
+        cat_rows = [[
+            Paragraph("Código", est["th_c"]),
+            Paragraph("tipo_error (Launchpad)", est["th"]),
+            Paragraph("Etapa", est["th"]),
+            Paragraph("Problema", est["th"]),
+            Paragraph("Resultado", est["th_c"]),
+        ]]
+        for item in catalogo:
+            cat_rows.append([
+                Paragraph(_txt(item["codigo"]), est["td_c"]),
+                Paragraph(_txt(item["tipo_error"]), est["td_code"]),
+                Paragraph(_txt(item["etapa"]), est["td"]),
+                Paragraph(_txt(item["problema"]), est["td"]),
+                Paragraph(_txt(item["resultado"]), est["td_c"]),
+            ])
+        cat_tbl = Table(cat_rows, colWidths=[1.6 * cm, 4.1 * cm, 3.2 * cm, 5.4 * cm, 2.7 * cm], repeatRows=1)
+        est_cat = _estilo_tabla_academica(con_fila_total=False)
+        est_cat.add("TOPPADDING", (0, 0), (-1, -1), 2.8)
+        est_cat.add("BOTTOMPADDING", (0, 0), (-1, -1), 2.8)
+        cat_tbl.setStyle(est_cat)
+        story.append(cat_tbl)
+
+    doc.build(
+        story,
+        canvasmaker=lambda *args, **kwargs: NumberedCanvasDETRI(
+            *args, periodo=periodo, margen_izq=MARGEN_IZQ, margen_der=MARGEN_DER, **kwargs
+        ),
+    )
+    return buf.getvalue()
+
+
+if __name__ == "__main__":
+    from hoja_guia import cargar_practicas
+
+    practicas = cargar_practicas()
+    p4 = practicas["tic2_practica_4"]
+    pdf_p4 = generar_pdf_solucionario_externo(
+        practica=p4,
         periodo="2026-B",
-        n_lote1=30,
-        incluir_lote2=True,
-        n_lote2=20,
-        porcentaje_error=20,
+        dominio_nombre="Laboratorio de Redes y Telecomunicaciones",
+        rango_semestre="2026-10-05 a 2027-02-12",
     )
-    _, archivos, info_crit = construir_zip_estudiantes(
-        esc,
-        formato_prestamos="CSV",
-        formato_recursos="JSON",
-        formato_usuarios="SQL",
-        error_critico="Columna faltante",
-    )
-    pdf_bytes = generar_pdf_solucionario(
-        escenario=esc,
-        archivos_paquete=archivos,
-        info_critico=info_crit,
-        formatos_usados={"prestamos": "CSV", "recursos": "JSON", "usuarios": "SQL"},
-        practica_numero="1",
-        practica_nombre="Práctica N° 1 — Ingesta, Calidad, Trazabilidad y UPSERT",
-    )
-    salida = Path("prueba_solucionario.pdf")
-    salida.write_bytes(pdf_bytes)
-    print(f"[OK] Solucionario DETRI generado: {salida.resolve()} ({len(pdf_bytes)} bytes)")
+    Path("prueba_docente_p4.pdf").write_bytes(pdf_p4)
+    print(f"[OK] Guía Docente Práctica 4 generada ({len(pdf_p4)} bytes)")

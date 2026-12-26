@@ -1,6 +1,7 @@
 {
   "tic1_practica_1": {
     "id": "tic1_practica_1",
+    "modo_practica": "generador_datos",
     "componente": "Componente 1 (TIC 1) — Procesamiento y Calidad de Datos",
     "numero": "1",
     "nombre_selector": "Práctica N° 1 — Ingesta, Calidad, Trazabilidad y UPSERT",
@@ -66,6 +67,7 @@
   },
   "tic2_practica_4": {
     "id": "tic2_practica_4",
+    "modo_practica": "entorno_externo",
     "componente": "Componente 2 (TIC 2) — Orquestación y Operación de Datos",
     "numero": "4",
     "nombre_selector": "Práctica N° 4 — Orquestación con Dagster, PostgreSQL y Docker Compose",
@@ -136,17 +138,111 @@
     ],
     "elaborado_por": "Daniel Iván Carrión Lozada",
     "revisado_por": "Ing. J. A. Estrada Jiménez. – Profesor de la Asignatura de Almacenamiento y Procesamiento de Datos.",
-    "perfil_defecto": {
-      "n_lote1": 30,
-      "incluir_lote2": false,
-      "n_lote2": 20,
-      "n_usuarios": 12,
-      "porcentaje_error": 20,
-      "formato_prestamos": "CSV",
-      "formato_recursos": "JSON",
-      "formato_usuarios": "SQL",
-      "error_critico": "Columna faltante",
-      "modo_errores": "rechazables"
+    "entorno": {
+      "etiqueta_header": "Docker Compose / Dagster",
+      "descripcion_estudiantes": "Entorno reproducible en contenedores con PostgreSQL 16 y Dagster 1.13.35. Descargue la Hoja Guía oficial y el paquete del proyecto desde la rama etapa-2 en GitHub.",
+      "descripcion_docente": "Guía de calificación docente en formato DETRI con los registros esperados de REF_001, comportamiento de reintentos y bloqueos, verificación automatizada (37 pruebas pytest y 33 escenarios) y consultas de control.",
+      "url_zip": "https://github.com/Drap2231/tic2-laboratorio/archive/refs/heads/etapa-2.zip",
+      "etiqueta_zip": "Descargar Proyecto de la Práctica (etapa-2.zip)",
+      "url_repo": "https://github.com/Drap2231/tic2-laboratorio/tree/etapa-2",
+      "etiqueta_repo": "Abrir Repositorio en GitHub (rama etapa-2)",
+      "url_evidencias_csv": "https://github.com/Drap2231/tic2-laboratorio/blob/aab7827bd85cf1c1d4248a1c3b1572e4e16f4aa2/evidencias/fallos.csv",
+      "resumen_tarjetas": [
+        {
+          "label": "Entorno de Ejecución",
+          "value": "Docker + Dagster",
+          "sub": "Dagster 1.13.35 · PostgreSQL 16 · Puerto 3000"
+        },
+        {
+          "label": "Lote de Referencia",
+          "value": "3 registros",
+          "sub": "REF_001 (referencia.csv) · sin_estado.csv"
+        },
+        {
+          "label": "Política de Reintento",
+          "value": "1 reintento / 5 s",
+          "sub": "Activa en leer y cargar · validar detiene"
+        },
+        {
+          "label": "Suite de Verificación",
+          "value": "33 escenarios",
+          "sub": "37 tests pytest · 11 SUCCESS / 22 FAILURE"
+        }
+      ],
+      "archivos_proyecto": [
+        "compose.yaml, Dockerfile, requirements.txt, .env.example",
+        "datos/referencia.csv (3 préstamos de control REF_001) y datos/referencia_sin_estado.csv",
+        "pipeline.py (grafo leer → validar → cargar y jobs referencia_etapa2, pipeline_prestamos, laboratorio_fallos)",
+        "registro.py (RetryPolicy max_retries=1, delay=5 y bitácora salidas/logs/<run_id>.txt)",
+        "simulador_errores.py (catálogo de 28 fallos operacionales y 4 casos de datos)",
+        "verificar_etapa2.py y verificar_fallos.py (verificadores automáticos y reportes CSV)"
+      ],
+      "volumenes": [
+        {"Ubicación": "postgres_data", "Información que conserva": "Archivos de PostgreSQL 16, incluida la tabla public.prestamos."},
+        {"Ubicación": "dagster_data", "Información que conserva": "Historial de ejecuciones (Runs) y eventos bajo /app/.dagster."},
+        {"Ubicación": "salidas/", "Información que conserva": "Carpeta local con logs TXT por ejecución (<run_id>.txt), raw/ y CSV de cuarentena/pruebas."}
+      ],
+      "datos_referencia": [
+        {"id_prestamo": "REF-01", "id_equipo": "LAP-01", "fecha_prestamo": "2026-12-01", "estado": "Entregado"},
+        {"id_prestamo": "REF-02", "id_equipo": "CAB-01", "fecha_prestamo": "2026-12-01", "estado": "Devuelto"},
+        {"id_prestamo": "REF-03", "id_equipo": "PROY-02", "fecha_prestamo": "2026-12-02", "estado": "Entregado"}
+      ],
+      "pruebas_referencia": [
+        {"Prueba": "1. Carga inicial (referencia.csv)", "Estado esperado": "SUCCESS", "Reintentos": "0", "Resultado esperado": "3 filas válidas y 3 inserciones nuevas en REF_001 (0 rechazos)."},
+        {"Prueba": "2. Sin columna estado (referencia_sin_estado.csv)", "Estado esperado": "FAILURE", "Reintentos": "0", "Resultado esperado": "validar reporta ERROR: Faltan columnas: ['estado'] y bloquea cargar."},
+        {"Prueba": "3. Fallo temporal (simular_fallo_temporal: true)", "Estado esperado": "SUCCESS", "Reintentos": "1 (~5 s)", "Resultado esperado": "leer registra REINTENTO, se recupera en Intento 2 y carga 0 filas nuevas (idempotencia)."},
+        {"Prueba": "4. Persistencia (docker compose down / up -d)", "Estado esperado": "Persistente", "Reintentos": "—", "Resultado esperado": "Se conservan el ID en Runs (dagster_data) y las 3 filas de REF_001 (postgres_data)."}
+      ],
+      "resumen_serie_33": {
+        "total": 33,
+        "exito_primer_intento": 2,
+        "recuperados": 9,
+        "detenidos_sin_reintento": 20,
+        "agotaron_reintento": 2,
+        "total_success": 11,
+        "total_failure": 22,
+        "pruebas_pytest": 37,
+        "nota_lote30": "El job pipeline_prestamos también reproduce LOTE_001 (30 filas: 23 válidos y 7 rechazos; al repetirlo conserva 23 registros con 0 inserciones nuevas vía ON CONFLICT DO NOTHING)."
+      },
+      "bloques_launchpad": {
+        "referencia_etapa2": "ops:\n  leer:\n    config:\n      archivo: referencia.csv\n      lote_id: REF_001\n      simular_fallo_temporal: false",
+        "laboratorio_fallos": "ops:\n  leer:\n    config:\n      tipo_error: ninguno"
+      },
+      "comandos_verificacion": "-- 1. Pruebas unitarias automatizadas (esperado: 37 passed)\ndocker compose exec dagster python -m pytest -q\n\n-- 2. Verificación de las 3 pruebas base de la guía (carga, sin estado, reintento)\ndocker compose exec dagster python verificar_etapa2.py\n\n-- 3. Verificación de la serie ampliada de 33 escenarios (CSV en salidas/pruebas/)\ndocker compose exec dagster python verificar_fallos.py\n\n-- 4. Consulta SQL en PostgreSQL para validar REF_001 (esperado: 3 filas exactas)\ndocker compose exec postgres psql -U tic2 -d prestamos\nSELECT id_prestamo, id_equipo, fecha_prestamo, estado\nFROM public.prestamos WHERE lote_id = 'REF_001'\nORDER BY id_prestamo;\n\\q",
+      "catalogo_fallos": [
+        {"codigo": "OP-01", "tipo_error": "archivo_inexistente", "etapa": "Lectura y copia", "problema": "CSV ausente", "resultado": "Se detuvo", "accion": "Comprobar el nombre y la carpeta datos."},
+        {"codigo": "OP-02", "tipo_error": "ruta_directorio", "etapa": "Lectura y copia", "problema": "La ruta es una carpeta", "resultado": "Se detuvo", "accion": "Elegir un archivo CSV válido."},
+        {"codigo": "OP-03", "tipo_error": "permisos", "etapa": "Lectura y copia", "problema": "Lectura denegada", "resultado": "Se detuvo", "accion": "Revisar permiso de lectura del archivo."},
+        {"codigo": "OP-04", "tipo_error": "fallo_temporal", "etapa": "Lectura y copia", "problema": "Lectura interrumpida", "resultado": "Se recuperó", "accion": "Comprobar disponibilidad de la fuente."},
+        {"codigo": "OP-05", "tipo_error": "timeout", "etapa": "Lectura y copia", "problema": "Tiempo de lectura agotado", "resultado": "Se recuperó", "accion": "Revisar la latencia de la fuente."},
+        {"codigo": "OP-06", "tipo_error": "timeout_persistente", "etapa": "Lectura y copia", "problema": "La fuente sigue sin responder", "resultado": "Agotó reintento", "accion": "Restablecer la fuente antes de relanzar."},
+        {"codigo": "OP-07", "tipo_error": "archivo_bloqueado", "etapa": "Lectura y copia", "problema": "Archivo en uso", "resultado": "Se recuperó", "accion": "Comprobar que terminó la escritura del CSV."},
+        {"codigo": "OP-08", "tipo_error": "disco_lleno", "etapa": "Lectura y copia", "problema": "Sin espacio para la copia", "resultado": "Se detuvo", "accion": "Revisar espacio del volumen salidas."},
+        {"codigo": "OP-09", "tipo_error": "solo_lectura", "etapa": "Lectura y copia", "problema": "Destino de solo lectura", "resultado": "Se detuvo", "accion": "Revisar el montaje de salidas en Compose."},
+        {"codigo": "OP-10", "tipo_error": "ruta_larga", "etapa": "Lectura y copia", "problema": "Nombre demasiado largo", "resultado": "Se detuvo", "accion": "Acortar el nombre y ruta del archivo."},
+        {"codigo": "OP-11", "tipo_error": "archivos_abiertos", "etapa": "Lectura y copia", "problema": "Límite de archivos abiertos", "resultado": "Se detuvo", "accion": "Revisar cierre de archivos y concurrencia."},
+        {"codigo": "OP-12", "tipo_error": "error_io", "etapa": "Lectura y copia", "problema": "Error de entrada y salida", "resultado": "Se detuvo", "accion": "Comprobar estado del volumen de origen."},
+        {"codigo": "OP-13", "tipo_error": "permiso_cuarentena", "etapa": "Validación / Cuarentena", "problema": "Escritura denegada", "resultado": "Se detuvo", "accion": "Verificar permisos de escritura en salidas."},
+        {"codigo": "OP-14", "tipo_error": "cuota_agotada", "etapa": "Validación / Cuarentena", "problema": "Cuota de almacenamiento agotada", "resultado": "Se detuvo", "accion": "Consultar la cuota asignada al volumen."},
+        {"codigo": "OP-15", "tipo_error": "carpeta_ausente", "etapa": "Validación / Cuarentena", "problema": "Destino de cuarentena ausente", "resultado": "Se detuvo", "accion": "Restaurar el directorio de salida."},
+        {"codigo": "OP-16", "tipo_error": "destino_invalido", "etapa": "Validación / Cuarentena", "problema": "Un archivo ocupa la ruta de salida", "resultado": "Se detuvo", "accion": "Configurar una carpeta válida para rechazos."},
+        {"codigo": "OP-17", "tipo_error": "conexion_db", "etapa": "PostgreSQL", "problema": "Corte temporal de conexión", "resultado": "Se recuperó", "accion": "Revisar disponibilidad de PostgreSQL."},
+        {"codigo": "OP-18", "tipo_error": "conexion_db_persistente", "etapa": "PostgreSQL", "problema": "Base inaccesible", "resultado": "Agotó reintento", "accion": "Revisar docker compose ps y logs de postgres."},
+        {"codigo": "OP-19", "tipo_error": "credenciales_db", "etapa": "PostgreSQL", "problema": "Autenticación rechazada", "resultado": "Se detuvo", "accion": "Revisar usuario y contraseña local en .env."},
+        {"codigo": "OP-20", "tipo_error": "base_inexistente", "etapa": "PostgreSQL", "problema": "Base desconocida", "resultado": "Se detuvo", "accion": "Verificar POSTGRES_DB y el catálogo."},
+        {"codigo": "OP-21", "tipo_error": "permiso_db", "etapa": "PostgreSQL", "problema": "Privilegios insuficientes", "resultado": "Se detuvo", "accion": "Revisar permisos con el administrador."},
+        {"codigo": "OP-22", "tipo_error": "tabla_inexistente", "etapa": "PostgreSQL", "problema": "Tabla ausente", "resultado": "Se detuvo", "accion": "Comprobar el esquema y la migración."},
+        {"codigo": "OP-23", "tipo_error": "conexiones_agotadas", "etapa": "PostgreSQL", "problema": "Sin conexiones libres", "resultado": "Se recuperó", "accion": "Revisar pool y sesiones abiertas."},
+        {"codigo": "OP-24", "tipo_error": "reinicio_db", "etapa": "PostgreSQL", "problema": "Servicio en recuperación", "resultado": "Se recuperó", "accion": "Esperar a que PostgreSQL acepte conexiones."},
+        {"codigo": "OP-25", "tipo_error": "bloqueo_db", "etapa": "PostgreSQL", "problema": "Bloqueo no disponible", "resultado": "Se recuperó", "accion": "Revisar transacciones que retienen el bloqueo."},
+        {"codigo": "OP-26", "tipo_error": "interbloqueo", "etapa": "PostgreSQL", "problema": "Interbloqueo entre transacciones", "resultado": "Se recuperó", "accion": "Mantener orden uniforme de escritura."},
+        {"codigo": "OP-27", "tipo_error": "serializacion", "etapa": "PostgreSQL", "problema": "Conflicto de concurrencia", "resultado": "Se recuperó", "accion": "Repetir la transacción completa."},
+        {"codigo": "OP-28", "tipo_error": "timeout_sql", "etapa": "PostgreSQL", "problema": "Consulta fuera de plazo (50 ms)", "resultado": "Se detuvo", "accion": "Revisar plan y tiempo límite de consulta."},
+        {"codigo": "DAT-01", "tipo_error": "sin_columna", "etapa": "Datos y duplicados", "problema": "Falta columna estado", "resultado": "Se detuvo", "accion": "Restaurar columna estado en el CSV."},
+        {"codigo": "DAT-02", "tipo_error": "sin_filas", "etapa": "Datos y duplicados", "problema": "CSV sin registros", "resultado": "Se detuvo", "accion": "Revisar la exportación del origen."},
+        {"codigo": "DAT-03", "tipo_error": "cabecera_repetida", "etapa": "Datos y duplicados", "problema": "Encabezado repetido", "resultado": "Se detuvo", "accion": "Usar nombres de columna únicos."},
+        {"codigo": "DAT-04", "tipo_error": "duplicados", "etapa": "Datos y duplicados", "problema": "Segunda carga de mismos ID", "resultado": "Continuó", "accion": "Verificar cero inserciones nuevas (idempotencia)."}
+      ]
     }
   }
 }
