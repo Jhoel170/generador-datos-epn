@@ -646,8 +646,11 @@ def generar_pdf_solucionario_externo(
             Paragraph(fecha_gen, est["kv_val"]),
         ],
         [
-            Paragraph("Repositorio oficial:", est["kv_label"]),
-            Paragraph(_txt(ent.get("url_repo", "")), est["td_code"]),
+            Paragraph("Distribución:", est["kv_label"]),
+            Paragraph(
+                _txt(ent.get("nota_entrega_paquete", "Distribuido mediante el aula virtual de la asignatura.")),
+                est["kv_val"],
+            ),
             "",
             "",
         ],

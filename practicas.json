@@ -81,7 +81,7 @@
     ],
     "materiales_base": [
       "Computador con Windows, PowerShell, navegador y Docker Desktop con contenedores Linux.",
-      "Proyecto de laboratorio de la rama <i>etapa-2</i>. <a href=\"https://github.com/Drap2231/tic2-laboratorio/archive/refs/heads/etapa-2.zip\" color=\"#0B2D5C\"><u>Descargar los archivos de la práctica</u></a>",
+      "Paquete base del proyecto de laboratorio (proporcionado por el docente a través del aula virtual de la asignatura).",
       "Archivos de configuración <i>compose.yaml</i>, <i>Dockerfile</i>, <i>requirements.txt</i> y <i>.env.example</i>.",
       "Servicios de PostgreSQL 16 y Dagster 1.13.35 incluidos en el proyecto.",
       "Lote de referencia <i>datos/referencia.csv</i> y archivo de prueba <i>datos/referencia_sin_estado.csv</i>.",
@@ -92,7 +92,7 @@
       {
         "titulo": "Parte 1. Preparación del entorno y primera ejecución",
         "pasos": [
-          "Inicia Docker Desktop y extrae el proyecto en una carpeta nueva. Abre la carpeta que contiene <i>compose.yaml</i>. Escribe <i>powershell</i> en la barra de direcciones del Explorador y pulsa Enter.",
+          "Inicia Docker Desktop y extrae el proyecto proporcionado en una carpeta nueva. Abre la carpeta que contiene <i>compose.yaml</i>. Escribe <i>powershell</i> en la barra de direcciones del Explorador y pulsa Enter.",
           {
             "texto": "En una instalación nueva, crea el archivo local de configuración. Ejecuta las dos líneas siguientes y completa el valor de <i>POSTGRES_PASSWORD</i> después del signo igual. Guarda el archivo. Si ya tienes una base configurada, conserva su archivo <i>.env</i>.",
             "codigo": "if (!(Test-Path .env)) { Copy-Item .env.example .env }\nnotepad.exe .env"
@@ -101,7 +101,7 @@
             "texto": "Comprueba la configuración, inicia los servicios y revisa su estado. Ejecuta cada línea por separado.",
             "codigo": "docker compose config --quiet\ndocker compose up --build -d\ndocker compose ps"
           },
-          "Espera a que <i>postgres</i> aparezca como <i>healthy</i> y <i>dagster</i> como <i>Up</i>. Abre <a href=\"http://127.0.0.1:3000/\" color=\"#0B2D5C\"><u>http://127.0.0.1:3000</u></a> y selecciona <i>Jobs</i>, <i>referencia_etapa2</i> y <i>Launchpad</i>.",
+          "Espera a que <i>postgres</i> aparezca como <i>healthy</i> y <i>dagster</i> como <i>Up</i>. Abre <b>http://127.0.0.1:3000</b> en el navegador y selecciona <i>Jobs</i>, <i>referencia_etapa2</i> y <i>Launchpad</i>.",
           {
             "texto": "Copia el siguiente bloque en el editor y conserva la sangría. El parámetro <i>archivo</i> selecciona el CSV y <i>lote_id</i> identifica al conjunto de préstamos.",
             "codigo": "ops:\n  leer:\n    config:\n      archivo: referencia.csv\n      lote_id: REF_001\n      simular_fallo_temporal: false"
@@ -134,19 +134,17 @@
     ],
     "referencias": [
       "J. Reis y M. Housley, <i>Fundamentals of Data Engineering</i>. O'Reilly Media, 2022, cap. 2.",
-      "D. Carrión, <i>Laboratorio de préstamos, rama etapa-2</i>. <a href=\"https://github.com/Drap2231/tic2-laboratorio/tree/etapa-2\" color=\"#0B2D5C\"><u>Código e instrucciones</u></a>"
+      "D. Carrión, <i>Laboratorio de préstamos: entorno de orquestación con Dagster y Docker Compose (Etapa 2)</i>. Escuela Politécnica Nacional, FIEE – DETRI, 2026."
     ],
     "elaborado_por": "Daniel Iván Carrión Lozada",
     "revisado_por": "Ing. J. A. Estrada Jiménez. – Profesor de la Asignatura de Almacenamiento y Procesamiento de Datos.",
     "entorno": {
       "etiqueta_header": "Docker Compose / Dagster",
-      "descripcion_estudiantes": "Entorno reproducible en contenedores con PostgreSQL 16 y Dagster 1.13.35. Descargue la Hoja Guía oficial y el paquete del proyecto desde la rama etapa-2 en GitHub.",
+      "descripcion_estudiantes": "Entorno reproducible en contenedores con PostgreSQL 16 y Dagster 1.13.35. Descargue la Hoja Guía oficial en formato DETRI; los archivos base del entorno se distribuyen directamente mediante el aula virtual de la asignatura.",
       "descripcion_docente": "Guía de calificación docente en formato DETRI con los registros esperados de REF_001, comportamiento de reintentos y bloqueos, verificación automatizada (37 pruebas pytest y 33 escenarios) y consultas de control.",
-      "url_zip": "https://github.com/Drap2231/tic2-laboratorio/archive/refs/heads/etapa-2.zip",
-      "etiqueta_zip": "Descargar Proyecto de la Práctica (etapa-2.zip)",
-      "url_repo": "https://github.com/Drap2231/tic2-laboratorio/tree/etapa-2",
-      "etiqueta_repo": "Abrir Repositorio en GitHub (rama etapa-2)",
-      "url_evidencias_csv": "https://github.com/Drap2231/tic2-laboratorio/blob/aab7827bd85cf1c1d4248a1c3b1572e4e16f4aa2/evidencias/fallos.csv",
+      "archivo_zip_local": "paquetes/Practica_4_TIC2.zip",
+      "etiqueta_zip_local": "Descargar Paquete Base del Proyecto (.zip)",
+      "nota_entrega_paquete": "Paquete base (compose.yaml, Dockerfile, scripts y carpeta datos/) entregado por el docente en el aula virtual.",
       "resumen_tarjetas": [
         {
           "label": "Entorno de Ejecución",

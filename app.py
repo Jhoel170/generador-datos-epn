@@ -1080,18 +1080,18 @@ else:
                 type="primary",
                 use_container_width=True,
             )
-            if entorno_info.get("url_zip"):
-                st.link_button(
-                    label=entorno_info.get("etiqueta_zip", "Descargar archivos del repositorio (.zip)"),
-                    url=entorno_info["url_zip"],
+            ruta_zip_rel = entorno_info.get("archivo_zip_local", "")
+            ruta_zip_abs = (Path(__file__).parent / ruta_zip_rel) if ruta_zip_rel else None
+            if ruta_zip_abs and ruta_zip_abs.exists():
+                st.download_button(
+                    label=entorno_info.get("etiqueta_zip_local", "Descargar Paquete Base del Proyecto (.zip)"),
+                    data=ruta_zip_abs.read_bytes(),
+                    file_name=ruta_zip_abs.name,
+                    mime="application/zip",
                     use_container_width=True,
                 )
-            if entorno_info.get("url_repo"):
-                st.link_button(
-                    label=entorno_info.get("etiqueta_repo", "Abrir repositorio en GitHub"),
-                    url=entorno_info["url_repo"],
-                    use_container_width=True,
-                )
+            elif entorno_info.get("nota_entrega_paquete"):
+                st.info(entorno_info["nota_entrega_paquete"])
 
             archivos_proy = entorno_info.get("archivos_proyecto", [])
             if archivos_proy:
